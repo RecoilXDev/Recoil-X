@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="rx-build" content="B-PREVIEW-1" />
-<meta name="rx-ui-revision" content="B-UI-STABLE-8" />
+<meta name="rx-ui-revision" content="B-UI-STABLE-9" />
 <meta name="rx-release" content="B — Ocean Breeze" />
 <meta name="rx-update" content="A-NEW-DAWN-PREVIEW-1" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
@@ -340,6 +340,10 @@ body.rx-tv-ultralight #game{filter:none!important}body.rx-tv-ultralight #rxWeath
 #overlay .panel{pointer-events:auto;max-height:calc(100dvh - 18px);display:flex;flex-direction:column}
 #overlay .panel-content{pointer-events:auto;overflow-y:auto;overflow-x:hidden;max-height:calc(100dvh - 22px);-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
 #overlay button,#overlay select,#overlay input,.social-shade button{touch-action:manipulation;pointer-events:auto;-webkit-tap-highlight-color:rgba(250,194,112,.22)}
+/* Disable double-tap zoom on touch game surfaces, but keep vertical menu scrolling. */
+#rxStage,#overlay,#socialShell,#v8Reveal{touch-action:manipulation}
+#game,#mobileControls.active,#mobileControls.active button,#mobileControls.active .touch-swipe,#mobileControls.active .joybase{touch-action:none!important}
+#overlay .panel-content,.z1-log{touch-action:pan-y}
 #overlay button{min-height:44px}
 .rx-language-quick{display:flex;flex-wrap:wrap;gap:7px;align-items:center;justify-content:center;direction:ltr;margin:10px 0 4px}
 .rx-language-quick button{min-width:53px;min-height:42px;padding:8px 10px;border:1px solid #9e754c;border-radius:9px;background:#3b2a1d;color:#f4e1c3;font-size:12px;font-weight:800;line-height:1.1}
@@ -2963,8 +2967,35 @@ for(const b of document.querySelectorAll('[data-rx-lang]'))b.addEventListener('c
 // iOS Safari fallback: on menu buttons touchend is reliable even when synthesized
 // click is swallowed by a file viewer, old browser or scrolling overlay.
 // Prevent the ghost native click; do not interfere with input/select or game gestures.
-if(/iPhone|iPad|iPod/i.test(navigator.userAgent)){
- let press=null;
+function rxAppleTouchDevice(nav){
+ return /iPhone|iPad|iPod/i.test(nav.userAgent||'')||
+  (/Macintosh|MacIntel/i.test((nav.userAgent||'')+' '+(nav.platform||''))&&Number(nav.maxTouchPoints)>1);
+}
+function rxRapidTouch(previous,next){
+ return !!previous&&next.at>=previous.at&&next.at-previous.at<=320&&
+  Math.hypot(next.x-previous.x,next.y-previous.y)<=30;
+}
+if(rxAppleTouchDevice(navigator)){
+ let press=null,lastTap=null;
+ // iPadOS can present a desktop Mac user agent. Keep native scrolling and form
+ // controls, but suppress Safari zoom gestures on the actual game surface.
+ const editable=target=>target?.closest?.('input,textarea,select,[contenteditable=true]');
+ const surface=target=>target?.closest?.('#rxStage,#socialShell,#v8Reveal');
+ const playingSurface=target=>!editable(target)&&target?.closest?.('#game,#mobileControls.active,#hud.active')&&phase==='playing'&&!paused;
+ document.addEventListener('touchstart',e=>{
+  if(playingSurface(e.target)&&e.cancelable)e.preventDefault();
+ },{capture:true,passive:false});
+ document.addEventListener('touchend',e=>{
+  if(e.changedTouches.length!==1||editable(e.target)||!surface(e.target)){lastTap=null;return;}
+  const t=e.changedTouches[0],next={at:performance.now(),x:t.clientX,y:t.clientY};
+  // Buttons already have their own touch/pointer path; don't suppress their click.
+  if(!e.target.closest?.('button,a,[role=button]')&&rxRapidTouch(lastTap,next)&&e.cancelable)e.preventDefault();
+  lastTap=next;
+ },{capture:true,passive:false});
+ for(const type of ['gesturestart','gesturechange','gestureend'])document.addEventListener(type,e=>{
+  if(playingSurface(e.target)&&e.cancelable)e.preventDefault();
+ },{capture:true,passive:false});
+ document.addEventListener('touchcancel',()=>{lastTap=null;},{passive:true});
  document.addEventListener('touchstart',e=>{
   if(e.touches.length!==1){press=null;return;}
   const btn=e.target.closest('button');
@@ -4634,9 +4665,10 @@ rxseSetup();v8GrantArmoryWithToken();vxSetup();rxSetupX1();rx2Setup();vxSyncTrus
  const root=$('mobileControls');let last=new WeakMap();
  function press(btn,ev){
   if(!mobile||phase!=='playing'||paused||btn.disabled||!root.classList.contains('active'))return;
+  // Cancel native touch behavior even for deduplicated rapid taps.
+  if(ev&&ev.cancelable)ev.preventDefault();
   const now=performance.now();if(now-(last.get(btn)||-1e9)<130)return;
   last.set(btn,now);
-  if(ev&&ev.cancelable)ev.preventDefault();
   if(btn.id==='touchfire'){if(!mobileFire){mobileFire=true;fire(now/1000);}return;}
   if(btn.id==='touchsprint'){mobileSprint=true;return;}
   // .click() triggers the latest mode-specific handler, including murderer THROW,

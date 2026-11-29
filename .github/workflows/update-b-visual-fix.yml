@@ -17,7 +17,7 @@ jobs:
           node-version: '24'
       - run: npm install --prefix server --ignore-scripts --no-audit --no-fund
       - name: Targeted localization and collision regression
-        run: node --test --test-timeout=60000 tests/update-b-language.test.mjs tests/update-b-language-client.test.cjs tests/update-b-collision.test.mjs
+        run: node --test --test-timeout=60000 tests/update-b-language.test.mjs tests/update-b-language-client.test.cjs tests/update-b-collision.test.mjs tests/update-b-ipad-touch.test.mjs
       - name: Full regression suite
         timeout-minutes: 6
         run: node --test --test-timeout=60000 tests/*.test.mjs tests/*.test.cjs
