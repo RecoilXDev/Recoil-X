@@ -25,7 +25,7 @@
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   function makeBlocks() {
-    const blocks = [];
+    const blocks = [], coastalParks = [];
     const xEdges = [0, ...roadsX, width], yEdges = [0, ...roadsY, height];
     for (let row = 0; row < yEdges.length - 1; row++) {
       for (let col = 0; col < xEdges.length - 1; col++) {
@@ -34,7 +34,7 @@
         const h = yEdges[row + 1] - (row === roadsY.length ? 10 : 53) - y;
         const district = districtAt(x + w / 2, y + h / 2);
         if(col===12&&(row===2||row===3)){
-          blocks.push({x,y,w,h,district,kind:'park',beach:true,name:row===3?'Paradise Marina Boardwalk':'Coastal Gardens'});
+          coastalParks.push({x,y,w,h,district,kind:'park',beach:true,name:row===3?'Paradise Marina Boardwalk':'Coastal Gardens'});
         } else if(col===9&&row===3){
           blocks.push({x,y,w,h,district,kind:'park',beach:true,name:'East Beach Promenade'});
         } else if ((col === 2 && row === 2) || (col === 4 && row === 1)) {
@@ -48,7 +48,7 @@
         }
       }
     }
-    return blocks;
+    return blocks.concat(coastalParks);
   }
   const stops = [
     ['depot', 'Parcel Depot', 185, 149], ['arcade', 'Orchid Arcade', 570, 285],
