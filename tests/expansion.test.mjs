@@ -298,9 +298,17 @@ test('offline files are served and the worker caches only its scoped game shell'
   let job;
   listeners.get('install')({waitUntil:value=>job=value});
   await job;
-  const expected=['index.html','manifest.webmanifest','recoil-icon-192.png','recoil-icon-512.png','server/recoil-city-world.js','server/recoil-city-view.js','server/recoil-city-radio.js','server/city-radio/tracks.json','server/city-radio/Welcome_to_Recoil_City.mp3','server/city-radio/47_menu.mp3','server/recoil-city.js','server/recoil-city-cover.webp','server/b-coastal-reference.webp','server/b-coastal-hd.avif','server/b-theme-aero.svg'];
+  const expected=['index.html','manifest.webmanifest','recoil-icon-192.png','recoil-icon-512.png','server/recoil-city-world.js','server/recoil-city-view.js','server/recoil-city-radio.js','server/city-radio/tracks.json','server/city-radio/Welcome_to_Recoil_City.mp3','server/city-radio/47_menu.mp3','server/recoil-city.js','server/recoil-city-cover.webp','server/b-coastal-reference.webp','server/b-coastal-hd.avif',...['aero','sand','zone90','metro','midnight','aurora','cyber','golden'].map(theme=>'server/b-theme-'+theme+'.svg')];
   assert.deepEqual([...cached.keys()].sort(),expected.map(path=>'https://example.test/Recoil-X/'+path).sort());
   assert.ok(cached.has('https://example.test/Recoil-X/server/city-radio/47_menu.mp3'),'New Dawn is available offline');
+  // A saved non-default theme must render even on the first offline launch.
+  for(const theme of ['aero','sand','zone90','metro','midnight','aurora','cyber','golden']){
+    const url='https://example.test/Recoil-X/server/b-theme-'+theme+'.svg';
+    let reply;
+    listeners.get('fetch')({request:{method:'GET',url,mode:'cors'},respondWith:value=>reply=value});
+    assert.ok(reply,'worker handles '+theme);
+    assert.equal(await (await reply).text(),'cached game');
+  }
   for(const file of ['recoil-city-world.js','recoil-city-view.js','recoil-city-radio.js','recoil-city.js','recoil-city-cover.webp']){
     assert.ok(cached.has('https://example.test/Recoil-X/server/'+file));
   }

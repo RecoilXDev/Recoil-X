@@ -1,10 +1,10 @@
 const scope=new URL(self.registration.scope);
 const prefix='recoil-x-shell:'+scope.pathname+':';
-const cacheName=prefix+'recoil-city-3d-radio-update-b-preview1-coastal-reference6';
+const cacheName=prefix+'recoil-city-3d-radio-update-b-preview1-coastal-reference7';
 const shell=new URL('index.html',scope).href;
 const assets=['index.html','manifest.webmanifest','recoil-icon-192.png','recoil-icon-512.png',
   'server/recoil-city-world.js','server/recoil-city-view.js','server/recoil-city-radio.js','server/city-radio/tracks.json',
-  'server/city-radio/Welcome_to_Recoil_City.mp3','server/city-radio/47_menu.mp3','server/recoil-city.js','server/recoil-city-cover.webp','server/b-coastal-reference.webp','server/b-coastal-hd.avif','server/b-theme-aero.svg']
+  'server/city-radio/Welcome_to_Recoil_City.mp3','server/city-radio/47_menu.mp3','server/recoil-city.js','server/recoil-city-cover.webp','server/b-coastal-reference.webp','server/b-coastal-hd.avif',...['aero','sand','zone90','metro','midnight','aurora','cyber','golden'].map(theme=>'server/b-theme-'+theme+'.svg')]
   .map(path=>new URL(path,scope).href);
 const themeAssets=new Set(["server/b-theme-aero.svg","server/b-theme-sand.svg","server/b-theme-zone90.svg","server/b-theme-metro.svg","server/b-theme-midnight.svg","server/b-theme-aurora.svg","server/b-theme-cyber.svg","server/b-theme-golden.svg"].map(path=>new URL(path,scope).href));
 const shellPaths=new Set([scope.pathname,new URL(shell).pathname]);
