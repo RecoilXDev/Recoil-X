@@ -2066,7 +2066,24 @@ return {id,x:pos[0],z:pos[1],hp:100,yaw:rand(-3,3),speed:rand(2.0,3.1),nextShot:
 function resetBots(){aiAccumulator=0;bots.length=0;for(let i=0;i<(mode==='solo'?v91Config().bots:12);i++)bots.push(spawnBot(i));pickups.length=0;for(const [x,z,type] of [[-30,0,'health'],[30,0,'health'],[0,-29,'ammo'],[0,29,'ammo'],[-27,18,'shield'],[27,-18,'shield'],[-84,15,'health'],[84,-15,'health'],[-71,-61,'ammo'],[71,61,'ammo'],[-65,68,'shield'],[65,-68,'shield'],[18,85,'health'],[-18,-85,'ammo'],[90,52,'shield'],[-90,-52,'health'],[52,-88,'ammo'],[-52,88,'shield']])if(!blocked(x,z,.8))pickups.push({x,z,type,ready:0,spin:rand(0,6)});tracers.length=0;}
 function shuffleBotsAfterDeath(){if(mode==='guest')return;for(const b of bots){let fresh=spawnBot(b.id);Object.assign(b,fresh);b.nextShot=rand(2.8,4.5);}tracers.length=0;}
 function blocked(x,z,r){if(rx2CoverBlocked(x,z,r))return true;const half=crownArena?.half||ARENA_HALF;if(Math.abs(x)>half-r||Math.abs(z)>half-r)return true;for(const o of obstacles){const bx=clamp(x,o.x-o.w/2,o.x+o.w/2),bz=clamp(z,o.z-o.d/2,o.z+o.d/2);if(len2(x-bx,z-bz)<r+.01)return true;}return false;}
-function slide(entity,dx,dz,r=.44){if(!blocked(entity.x+dx,entity.z,r))entity.x+=dx;if(!blocked(entity.x,entity.z+dz,r))entity.z+=dz;}
+// B stabilization: sweep fast movement rather than testing only the destination.
+// Normal frame-sized movement keeps the original one-check fast path.
+function rxSweepMove(entity,dx,dz,r=.44){
+ if(![entity.x,entity.z,dx,dz,r].every(Number.isFinite)||r<=0)return 0;
+ const distance=Math.hypot(dx,dz);if(!distance)return 0;
+ const steps=Math.ceil(distance/Math.min(.25,r*.5));
+ if(steps>256)return 0; // Reject unreasonable movement; explicit respawns use their own path.
+ const sx=entity.x,sz=entity.z;
+ for(let i=1;i<=steps;i++){
+  const x=sx+dx*i/steps,z=sz+dz*i/steps;
+  if(blocked(x,z,r))return distance*(i-1)/steps;
+  entity.x=x;entity.z=z;
+ }
+ return distance;
+}
+function slide(entity,dx,dz,r=.44){
+ rxSweepMove(entity,dx,0,r);rxSweepMove(entity,0,dz,r);
+}
 function dist(a,b){return Math.hypot(a.x-b.x,a.z-b.z)}
 function rayBox(ox,oy,oz,dx,dy,dz,b){
  let min=-1e9,max=1e9,low=b.x-b.w/2,high=b.x+b.w/2,t1,t2;
@@ -4952,8 +4969,8 @@ document.addEventListener('keydown',e=>{if(['INPUT','SELECT','TEXTAREA'].include
  if(e.code==='Space'&&x5WallTime<=performance.now()/1000){const near=obstacles.some(o=>Math.hypot(pl.x-o.x,pl.z-o.z)<Math.max(3,o.w*.55+1.2)&&o.h>1.2);if(near&&pl.jump<=.1){pl.vy=5.4;pl.jump=.06;x5WallTime=performance.now()/1000+.9;x5Message('↗ MANTLE');}}
 });
 function x5Grapple(){const now=performance.now()/1000;if(!x5Active()||now<x5GrappleReady){if(x5Active())x5Message('🪝 GRAPPLE RECHARGING');return;}
- const vec=aimVector(pl.yaw,0);let moved=0;for(let i=0;i<12;i++){const step=2.15,nx=pl.x+vec.x*step,nz=pl.z+vec.z*step;if(blocked(nx,nz,.55))break;pl.x=nx;pl.z=nz;moved+=step;}
- if(moved<2){x5Message('🪝 NO CLEAR GRAPPLE ROUTE');return;}x5GrappleReady=now+8;tracers.push({a:{x:pl.x-vec.x*moved,y:pl.y,z:pl.z-vec.z*moved},b:{x:pl.x,y:pl.y+.4,z:pl.z},t:.5,color:[.25,.85,1]});pl.vy=Math.max(3.2,pl.vy);pl.jump=Math.max(.12,pl.jump);x5Message('🪝 GRAPPLE DASH '+Math.round(moved)+'m');}
+ const vec=aimVector(pl.yaw,0),start={x:pl.x,z:pl.z},probe={...start};const moved=rxSweepMove(probe,vec.x*25.8,vec.z*25.8,.55);
+ if(moved<2){x5Message('🪝 NO CLEAR GRAPPLE ROUTE');return;}pl.x=probe.x;pl.z=probe.z;x5GrappleReady=now+8;tracers.push({a:{x:start.x,y:pl.y,z:start.z},b:{x:pl.x,y:pl.y+.4,z:pl.z},t:.5,color:[.25,.85,1]});pl.vy=Math.max(3.2,pl.vy);pl.jump=Math.max(.12,pl.jump);x5Message('🪝 GRAPPLE DASH '+Math.round(moved)+'m');}
 function x5UseGadget(){if(!x5Active())return;const now=performance.now()/1000;if(!x5GadgetUses||now<x5GadgetReady){x5Message('⏳ GADGET RECHARGING / OUT OF CHARGES');return;}
  x5GadgetUses--;x5GadgetReady=now+6;const g=X5_GADGETS[x5GadgetIndex],dir=aimVector(pl.yaw,0);const p={type:g.id,x:pl.x+dir.x*6,z:pl.z+dir.z*6,until:now+12};x5Gadgets.push(p);
  if(g.id==='drone'){const found=bots.filter(b=>b.alive&&x5D(b,p)<45).length;x5Message('🛸 DRONE MARKED '+found+' HOSTILES');}
