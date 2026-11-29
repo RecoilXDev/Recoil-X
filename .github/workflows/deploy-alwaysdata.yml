@@ -63,7 +63,7 @@ jobs:
       - name: Validate server and game before deploying
         run: |
           for f in server/*.mjs server/*.js tests/*.test.mjs tests/*.test.cjs; do node --check "$f"; done
-          node --test tests/*.test.mjs tests/*.test.cjs
+          node --test --test-timeout=60000 tests/*.test.mjs tests/*.test.cjs
 
       - name: Browser smoke tests on desktop and Smart TV user-agent
         run: |
@@ -111,6 +111,8 @@ jobs:
 
       - name: Verify current release and preserved game modes
         run: |
+          set -Eeuo pipefail
+          trap 'echo "::error::Live verification failed at line $LINENO: $BASH_COMMAND"' ERR
           curl --fail --silent --show-error --location --retry 5 --retry-delay 3 \
             --output /tmp/recoil-z5-live.html "https://recoil-x.alwaysdata.net/?build=$GITHUB_SHA"
           grep -Fq 'OG Futuristic Arena' /tmp/recoil-z5-live.html
@@ -134,8 +136,11 @@ jobs:
           grep -Fq 'Classic · Random map · 5-minute battle' /tmp/recoil-z5-live.html
           grep -Fq 'const pool=bQuickPool(MAPS)' /tmp/recoil-z5-live.html
           grep -Fq 'name="rx-build"' /tmp/recoil-z5-live.html
-          grep -Fq 'content="B-UI-STABLE-4"' /tmp/recoil-z5-live.html
-          grep -Fq 'content="B-PREVIEW-1"' /tmp/recoil-z5-live.html
+          # Compare release metadata to the checkout, not a stale hard-coded revision.
+          for key in rx-build rx-ui-revision rx-release; do
+            expected=$(grep -F "name=\"$key\"" index.html)
+            grep -Fq "$expected" /tmp/recoil-z5-live.html
+          done
           grep -Fq 'function rxAModeScore' /tmp/recoil-z5-live.html
           # The Node server appends online scripts before </body>; compare the exact expected response.
           node --input-type=module <<'VERIFY_HTML'
@@ -217,8 +222,8 @@ jobs:
           if grep -Fq 'Z.5 LAB' /tmp/recoil-z5-career.js; then
             echo 'Legacy LAB launcher must be removed' >&2; exit 1
           fi
-          curl --fail --silent --show-error --location --output /tmp/recoil-z5-sw.js https://recoil-x.alwaysdata.net/sw.js
-          grep -Fq 'recoil-city-3d-radio-update-b-preview1' /tmp/recoil-z5-sw.js
+          curl --fail --silent --show-error --location --output /tmp/recoil-z5-sw.js "https://recoil-x.alwaysdata.net/sw.js?build=$GITHUB_SHA"
+          cmp sw.js /tmp/recoil-z5-sw.js
           grep -Fq 'const PASS_MAX=100,PASS_COST=300,PASS_FINAL_COST=500' /tmp/recoil-z5-live.html
           grep -Fq 'RX_PITY_LIMIT=25' /tmp/recoil-z5-live.html
           grep -Fq 'Five classic maps, plus expansion and mystery arenas' /tmp/recoil-z5-live.html
@@ -233,7 +238,7 @@ jobs:
             curl --fail --silent --show-error --output "/tmp/live-$asset" "https://recoil-x.alwaysdata.net/$asset?build=$GITHUB_SHA"
             cmp "server/$asset" "/tmp/live-$asset"
           done
-          for asset in recoil-city-world.js recoil-city-view.js recoil-city-radio.js recoil-city.js recoil-city-cover.webp b-coastal-reference.webp b-coastal-hd.avif; do
+          for asset in recoil-city-world.js recoil-city-view.js recoil-city-radio.js recoil-city.js recoil-city-cover.webp b-coastal-reference.webp b-coastal-hd.avif b-theme-{aero,sand,zone90,metro,midnight,aurora,cyber,golden}.svg; do
             curl --fail --silent --show-error --output "/tmp/live-$asset" "https://recoil-x.alwaysdata.net/server/$asset?build=$GITHUB_SHA"
             cmp "server/$asset" "/tmp/live-$asset"
           done
