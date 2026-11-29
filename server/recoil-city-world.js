@@ -33,7 +33,7 @@
         const w = xEdges[col + 1] - (col === roadsX.length ? 10 : 53) - x;
         const h = yEdges[row + 1] - (row === roadsY.length ? 10 : 53) - y;
         const district = districtAt(x + w / 2, y + h / 2);
-        if(col===12&&(row===3||row===4)){
+        if(col===12&&(row===2||row===3)){
           blocks.push({x,y,w,h,district,kind:'park',beach:true,name:row===3?'Paradise Marina Boardwalk':'Coastal Gardens'});
         } else if(col===9&&row===3){
           blocks.push({x,y,w,h,district,kind:'park',beach:true,name:'East Beach Promenade'});
