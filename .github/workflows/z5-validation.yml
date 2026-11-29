@@ -27,4 +27,5 @@ jobs:
       - name: Run new Z.5 foundation and economy tests
         run: node --test tests/z5-core.test.mjs tests/z5-economy.test.mjs tests/z5-challenges.test.mjs tests/z5-operations.test.mjs tests/z5-combat-modes.test.mjs
       - name: Run existing integration and regression suite
-        run: node --test tests/*.test.mjs tests/*.test.cjs
+        timeout-minutes: 6
+        run: node --test --test-timeout=60000 tests/*.test.mjs tests/*.test.cjs

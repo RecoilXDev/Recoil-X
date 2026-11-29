@@ -19,5 +19,5 @@ test('A.4 human heads have bounded geometry for all six variants and detail tier
 test('A.4 City cast selection applies to gameplay and both cinematic entry paths',()=>{
  for(const k of ['ryan','marcus','victor','carter','eddie','leon'])assert.ok(city.includes('value="'+k+'"'));
  assert.match(city,/world\.player\.character=options\.character/);assert.equal((city.match(/next\.player\.character=options\.character/g)||[]).length,2);
- assert.match(html,/variant=lod<2\?person\.variant:0/);assert.match(view,/if\(shared&&!tvSafe\(\)\)/);assert.match(html,/if\(rxTvUltraLight\(\)\)\{rxTvDrawActor/);
+ assert.match(html,/variant=lod<2\?person\.variant:0/);assert.match(view,/if\(shared&&!tvSafe\(\)\)/);assert.match(html,/const tv=rxTvUltraLight\(\),tvLod=tv\?bSoldierLods\.get\(b\):undefined/);assert.match(html,/if\(tv&&tvLod===undefined\)\{rxTvDrawActor\(out,b,kind\);return;\}/);assert.match(html,/lod=tvLod\?\?baseLod/);
 });

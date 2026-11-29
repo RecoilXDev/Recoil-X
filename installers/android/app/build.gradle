@@ -6,9 +6,9 @@ android {
   applicationId 'net.recoilx.preview'
   minSdk 23
   targetSdk 35
-  versionCode 200
-  versionName '2.0.0-preview'
-  def endpoint = providers.gradleProperty('rxGameUrl').orElse('http://10.0.2.2:8787/').get()
+  versionCode 201
+  versionName '2.0.1'
+  def endpoint = 'https://recoil-x.alwaysdata.net/'
   if (!(endpoint ==~ /https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?\// || endpoint == 'http://10.0.2.2:8787/')) throw new GradleException('Use an HTTPS origin or the emulator development server')
   buildConfigField 'String', 'GAME_URL', '"'+endpoint+'"'
  }
