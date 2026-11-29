@@ -19,7 +19,7 @@ try{
   const photo=await page.locator('#overlay').evaluate(e=>getComputedStyle(e).backgroundImage);assert.match(photo,/b-theme-aero\.svg/,'native scalable device background');
   const dimensions=await page.locator('#overlay').evaluate(async el=>{const bg=getComputedStyle(el).backgroundImage;const src=bg.match(/url\("?([^\")]+)"?\)/)[1];const art=new Image();art.src=src;await art.decode();return [art.naturalWidth,art.naturalHeight];});assert.deepEqual(dimensions,[1920,1080]);
   const size=await page.evaluate(async()=>{const image=new Image();image.src='server/b-coastal-hd.avif';await image.decode();return [image.naturalWidth,image.naturalHeight];});assert.deepEqual(size,[796,366]);
-  assert.equal(await page.locator('meta[name="rx-ui-revision"]').getAttribute('content'),'B-UI-STABLE-6');
+  assert.equal(await page.locator('meta[name="rx-ui-revision"]').getAttribute('content'),'B-UI-STABLE-7');
   await page.locator('#choosePC').click();
   await page.locator('#bLobby[data-theme=aero]').waitFor({state:'visible'});
   assert.equal(await page.locator('#mainMenu').evaluate(e=>e.classList.contains('rx-simple-active')),false);
@@ -57,6 +57,16 @@ try{
    await page.locator('#z1CollectionMenu .z1-back').click();
   }
   assert.equal(backgrounds.size,8,'distinct backgrounds');assert.equal(palettes.size,8,'distinct palettes');
+  for(const [lang,quick,heading,back] of [['ar','لعب سريع','السمات','رجوع'],['es','PARTIDA RÁPIDA','Temas','Atrás'],['fr','PARTIE RAPIDE','Thèmes','Retour'],['tr','HIZLI OYUN','Temalar','Geri'],['en','QUICK PLAY','Themes','Back']]){
+   await page.evaluate(lang=>{const s=document.getElementById('langSelect');s.value=lang;s.dispatchEvent(new Event('change',{bubbles:true}));},lang);
+   assert.equal(await page.locator('html').getAttribute('lang'),lang);
+   assert.equal(await page.locator('html').getAttribute('dir'),lang==='ar'?'rtl':'ltr');
+   assert.ok((await page.locator('#bLobby [data-b-action=quick]').textContent()).includes(quick));
+   await page.locator('#bLobby [data-b-action=themes]').click();
+   assert.equal(await page.locator('#bThemesMenu .z1-screen-heading').textContent(),heading);
+   assert.equal(await page.locator('#bThemesMenu .z1-back').textContent(),back);
+   await page.locator('#bThemesMenu .z1-back').click();
+  }
   assert.deepEqual(errors,[],'uncaught browser errors');
   await context.close();console.log('PASS '+(tv?'Samsung TV user-agent':'desktop')+' device screen, lobby, navigation, weapon previews and box menu');
  }
