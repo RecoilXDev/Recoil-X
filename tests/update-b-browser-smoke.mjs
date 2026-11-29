@@ -19,7 +19,7 @@ try{
   const photo=await page.locator('#overlay').evaluate(e=>getComputedStyle(e).backgroundImage);assert.match(photo,/b-theme-aero\.svg/,'native scalable device background');
   const dimensions=await page.locator('#overlay').evaluate(async el=>{const bg=getComputedStyle(el).backgroundImage;const src=bg.match(/url\("?([^\")]+)"?\)/)[1];const art=new Image();art.src=src;await art.decode();return [art.naturalWidth,art.naturalHeight];});assert.deepEqual(dimensions,[1920,1080]);
   const size=await page.evaluate(async()=>{const image=new Image();image.src='server/b-coastal-hd.avif';await image.decode();return [image.naturalWidth,image.naturalHeight];});assert.deepEqual(size,[796,366]);
-  assert.equal(await page.locator('meta[name="rx-ui-revision"]').getAttribute('content'),'B-UI-STABLE-9');
+  assert.equal(await page.locator('meta[name="rx-ui-revision"]').getAttribute('content'),'B1-UI-1');
   await page.locator('#choosePC').click();
   await page.locator('#bLobby[data-theme=aero]').waitFor({state:'visible'});
   assert.equal(await page.locator('#mainMenu').evaluate(e=>e.classList.contains('rx-simple-active')),false);
@@ -67,6 +67,14 @@ try{
    assert.equal(await page.locator('#bThemesMenu .z1-back').textContent(),back);
    await page.locator('#bThemesMenu .z1-back').click();
   }
+  await page.locator('#bLobby .b-social').getByRole('button',{name:'BEACH CLUB',exact:true}).click();
+  await page.locator('#bBeachMenu').waitFor({state:'visible'});
+  assert.equal(await page.locator('#bBeachParty').textContent(),'No party');
+  await page.locator('#bBeachMenu .z1-back').click();
+  await page.locator('#bLobby [data-b-action=maps]').click();
+  await page.locator('#bMapsMenu').waitFor({state:'visible'});
+  assert.ok((await page.locator('#bMapsMenu').textContent()).includes('Classic favorites'));
+  await page.locator('#bMapsMenu .z1-back').click();
   assert.deepEqual(errors,[],'uncaught browser errors');
   await context.close();console.log('PASS '+(tv?'Samsung TV user-agent':'desktop')+' device screen, lobby, navigation, weapon previews and box menu');
  }
