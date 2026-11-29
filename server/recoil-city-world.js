@@ -20,7 +20,7 @@
     {name: 'South Docks', x: 600, y: 480, w: 600, h: 480}
   ];
   for(const [name,x,y,w,h] of [['East Market',1200,0,600,480],['Airport Quarter',1800,0,600,480],['Industrial Park',1200,480,600,480],['East Beach',1800,480,600,480],['Garden Estates',0,960,600,480],['Police Quarter',600,960,600,480],['Sunset Farms',1200,960,600,480],['Marina East',1800,960,600,480],['South Village',0,1440,600,480],['West Coast',600,1440,600,480],['Highway Ward',1200,1440,600,480],['Southern Bay',1800,1440,600,480]])districts.push({name,x,y,w,h});
-  for(const [name,x,y,w,h] of [['Aero Heights',2400,0,480,480],['Coral Coast',2400,480,480,480],['East Business Park',2400,960,480,480],['Sunrise Harbor',2400,1440,480,480],['West Desert',0,1920,600,480],['Southern Highway',600,1920,600,480],['Oasis Gardens',1200,1920,600,480],['Dune Speedway',1800,1920,600,480],['New Dawn Peninsula',2400,1920,480,480]])districts.push({name,x,y,w,h});
+  for(const [name,x,y,w,h] of [['Aero Heights',2400,0,480,480],['Coral Coast',2400,480,240,480],['Paradise Marina',2640,480,240,480],['East Business Park',2400,960,480,480],['Sunrise Harbor',2400,1440,480,480],['West Desert',0,1920,600,480],['Southern Highway',600,1920,600,480],['Oasis Gardens',1200,1920,600,480],['Dune Speedway',1800,1920,600,480],['New Dawn Peninsula',2400,1920,480,480]])districts.push({name,x,y,w,h});
   const districtAt = (x,y) => districts.find(d=>x>=d.x&&y>=d.y&&x<d.x+d.w&&y<d.y+d.h)?.name||'City outskirts';
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -33,7 +33,9 @@
         const w = xEdges[col + 1] - (col === roadsX.length ? 10 : 53) - x;
         const h = yEdges[row + 1] - (row === roadsY.length ? 10 : 53) - y;
         const district = districtAt(x + w / 2, y + h / 2);
-        if(col===9&&row===3){
+        if(col===12&&(row===3||row===4)){
+          blocks.push({x,y,w,h,district,kind:'park',beach:true,name:row===3?'Paradise Marina Boardwalk':'Coastal Gardens'});
+        } else if(col===9&&row===3){
           blocks.push({x,y,w,h,district,kind:'park',beach:true,name:'East Beach Promenade'});
         } else if ((col === 2 && row === 2) || (col === 4 && row === 1)) {
           blocks.push({x, y, w, h, district, kind: 'park', name: col === 2 ? 'Canal Gardens' : 'Lantern Park'});
@@ -53,7 +55,7 @@
     ['cinema', 'Starline Cinema', 892, 150], ['station', 'North Station', 1070, 325],
     ['market', 'Copper Market', 280, 385], ['gardens', 'Canal Gardens', 460, 570],
     ['theater', 'Marina Theater', 880, 630], ['docks', 'Pier Nine', 1000, 810],
-    ['works', 'Tideworks', 330, 748], ['wharf', 'West Wharf', 150, 805], ['east','East Market',1320,150],['airport','Airport Quarter',2040,150],['estate','Garden Estates',360,1110],['marina','Marina East',2040,1350],['south','Southern Bay',2280,1830],['aero','Aero Heights',2520,150],['oasis','Oasis Gardens',1320,2070],['speedway','Dune Speedway',2040,2310],['peninsula','New Dawn Peninsula',2760,2310]
+    ['works', 'Tideworks', 330, 748], ['wharf', 'West Wharf', 150, 805], ['east','East Market',1320,150],['airport','Airport Quarter',2040,150],['estate','Garden Estates',360,1110],['marina','Marina East',2040,1350],['south','Southern Bay',2280,1830],['aero','Aero Heights',2520,150],['oasis','Oasis Gardens',1320,2070],['speedway','Dune Speedway',2040,2310],['peninsula','New Dawn Peninsula',2760,2310],['paradise','Paradise Marina',2760,630],['coastgarden','Coastal Gardens',2760,870]
   ].map(([id, name, x, y]) => ({id, name, x, y, district: districtAt(x, y)}));
   const shops = [
     {id: 'cafe', name: 'Copper Café', x: 279, y: 399, price: 12},
@@ -68,9 +70,9 @@
   const properties=[{id:'flat',name:'Old Quarter Apartment',x:360,y:88,price:250},{id:'house',name:'Garden Estates House',x:360,y:1110,price:650},{id:'loft',name:'Marina East Loft',x:2040,y:1350,price:1100}];
   const dealer={name:'Eastline Motors',x:1320,y:90};
   const models=[{id:'a1-sprint',name:'Sprint GT',price:350,color:'#b24b40',speed:1.16},{id:'a1-trail',name:'Trail 4x4',price:550,color:'#597b5b',speed:1.07},{id:'a1-nova',name:'Nova RS',price:900,color:'#7865bc',speed:1.29}];
-  const venues=[{id:'mega',name:"Mega's Club",x:1080,y:390},{id:'beach',name:'East Beach Promenade',x:2040,y:630},{id:'airport',name:'Airport Plaza',x:2040,y:150}];
+  const venues=[{id:'mega',name:"Mega's Club",x:1080,y:390},{id:'beach',name:'East Beach Promenade',x:2040,y:630},{id:'airport',name:'Airport Plaza',x:2040,y:150},{id:'paradise-marina',name:'Paradise Marina Boardwalk',x:2760,y:630}];
   const story=[{name:'A New Beginning',contact:'Maya',checkpoints:['depot','market'],pay:125},{name:'Eastbound',contact:'Rafi',checkpoints:['east','airport'],pay:230},{name:'Coastal Connections',contact:'Maya',checkpoints:['marina','south'],pay:320}];
-  const races=[{id:'speedway',name:'Dune Speedway Sprint',pay:180,limit:110,checkpoints:[{x:2040,y:2070},{x:2280,y:2040},{x:2280,y:2280},{x:2040,y:2310}]},{id:'harbor',name:'Sunrise Harbor Run',pay:230,limit:150,checkpoints:[{x:2520,y:1590},{x:2760,y:1560},{x:2760,y:1800},{x:2520,y:1830}]}];
+  const races=[{id:'speedway',name:'Dune Speedway Sprint',pay:180,limit:110,checkpoints:[{x:2040,y:2070},{x:2280,y:2040},{x:2280,y:2280},{x:2040,y:2310}]},{id:'harbor',name:'Sunrise Harbor Run',pay:230,limit:150,checkpoints:[{x:2520,y:1590},{x:2760,y:1560},{x:2760,y:1800},{x:2520,y:1830}]},{id:'paradise',name:'Paradise Coast Run',pay:210,limit:125,checkpoints:[{x:2760,y:630},{x:2760,y:840},{x:2520,y:840},{x:2520,y:600},{x:2760,y:630}]}];
   const signals=[{x:2520,y:360},{x:2520,y:1080},{x:1320,y:2040},{x:2280,y:2280}];
   const map = {width, height, roadWidth, roadsX, roadsY, districts, stops, garage, shops, secrets,properties,dealer,venues,signals,races,blocks: makeBlocks()};
   const buildings = map.blocks.filter(block => block.kind === 'building');
