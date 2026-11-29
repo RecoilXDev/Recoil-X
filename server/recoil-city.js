@@ -474,21 +474,21 @@
     try{localStorage.setItem(prefsKey,JSON.stringify(options));}catch{}
     refresh();
   }
-  function open(){
+  function open(destination){
     if(world || !window.RecoilCityWorld || !window.RecoilCityView)return false;
     if(!dialog)mount();
     let career;
     try{career=JSON.parse(localStorage.getItem(careerKey));}catch{}
     let prefs={};try{prefs=JSON.parse(localStorage.getItem(prefsKey))||{};}catch{}
     options={mode:prefs.mode==='first'?'first':'third',quality:['low','standard','high'].includes(prefs.quality)?prefs.quality:currentDevice().quality,character:["default","ryan","marcus","victor","carter","eddie","leon"].includes(prefs.character)?prefs.character:'default'};
-    mapBase=null;mapRoute=null;routeAt=0;lastFilter='';perfAverage=0;world=window.RecoilCityWorld.create({career,quality:options.quality,...window.RecoilCityGame?.loadout()});yaw=world.player.angle=-.16;tilt=0;manualUntil=0;lastCareer=JSON.stringify(world.career);lastNotice=null;
+    mapBase=null;mapRoute=null;routeAt=0;lastFilter='';perfAverage=0;world=window.RecoilCityWorld.create({career,quality:options.quality,...window.RecoilCityGame?.loadout()});if(destination==='paradise'){const site=window.RecoilCityWorld.map.venues.find(v=>v.id==='paradise-marina');if(site)Object.assign(world.player,{x:site.x,y:site.y,vehicleId:null});}yaw=world.player.angle=-.16;tilt=0;manualUntil=0;lastCareer=JSON.stringify(world.career);lastNotice=null;
     previousFocus=document.activeElement;
     document.exitPointerLock?.();
     dialog.showModal();
     syncCityOrientation();
     setText(dialog.querySelector('#rc-title'),'Recoil City · '+(window.RecoilRelease?.version||''));
     applyOptions();window.RecoilCityGame?.suspendMenuMusic?.();window.RecoilCityRadio?.enterCity();
-    setHelp(false);previousTime=0;nextHud=0;nextDraw=0;
+    setHelp(false);controls.hub.hidden=true;if(destination==='paradise'){setHelp(true);controls.hub.hidden=false;renderHub();}previousTime=0;nextHud=0;nextDraw=0;
     window.addEventListener('keydown',keyboard,true);window.addEventListener('keyup',keyboard,true);
     window.addEventListener('blur',clearHeld);document.addEventListener('visibilitychange',visibility);
     window.addEventListener('pagehide',saveCareer);
