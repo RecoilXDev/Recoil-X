@@ -43,6 +43,8 @@ function makeHarness(save={},iso='2026-11-14T12:00:00Z',network=null,bridge=''){
     get firstElementChild(){return this.kids[0]}
     get lastElementChild(){return this.kids.at(-1)}
     get parentNode(){return this.parentElement}
+    get nodeValue(){return this.tagName==='#TEXT'?this.ownText:null}
+    set nodeValue(v){if(this.tagName==='#TEXT')this.ownText=String(v)}
     get offsetWidth(){return 200} get offsetHeight(){return 80}
     get clientWidth(){return this.width} get clientHeight(){return this.height}
     get scrollHeight(){return 500}
@@ -103,7 +105,7 @@ function makeHarness(save={},iso='2026-11-14T12:00:00Z',network=null,bridge=''){
       }));
     }
     querySelector(s){return this.querySelectorAll(s)[0]||null;}
-    closest(s){let e=this;while(e&&!e.matches(s))e=e.parentElement;return e;}
+    closest(s){let e=this;const selectors=s.split(',');while(e&&!selectors.some(sel=>e.matches(sel)))e=e.parentElement;return e;}
     addEventListener(k,f){(this.handlers[k]??=[]).push(f)}
     removeEventListener(){}
     dispatchEvent(ev){if(!ev.target)ev.target=this;this['on'+ev.type]?.(ev);for(const f of this.handlers[ev.type]||[])f(ev);return true}
@@ -143,6 +145,16 @@ function makeHarness(save={},iso='2026-11-14T12:00:00Z',network=null,bridge=''){
   document.documentElement=document.querySelector('html');
   document.getElementById=id=>document.querySelector('#'+id);
   document.createElement=name=>new Element(name);
+  // Browser-like text walker, including textContent set programmatically on elements.
+  document.createTreeWalker=(root,whatToShow)=>{
+    const nodes=[];
+    const visit=el=>{
+      if(el.tagName==='#TEXT'){nodes.push(el);return;}
+      if(el.ownText){const text=new Element('#text');text.ownText=el.ownText;text.parentElement=el;el.ownText='';el.kids.unshift(text);}
+      for(const child of el.kids)visit(child);
+    };
+    if(whatToShow===4)visit(root);let i=0;return {nextNode:()=>nodes[i++]||null};
+  };
   document.createTextNode=str=>{const n=new Element('#text');n.textContent=str;return n;};
   document.hidden=false;
   document.exitPointerLock=()=>{};

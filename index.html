@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="rx-build" content="B-PREVIEW-1" />
-<meta name="rx-ui-revision" content="B-UI-STABLE-7" />
+<meta name="rx-ui-revision" content="B-UI-STABLE-8" />
 <meta name="rx-release" content="B — Ocean Breeze" />
 <meta name="rx-update" content="A-NEW-DAWN-PREVIEW-1" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
@@ -9961,7 +9961,7 @@ function bL(key,...args){
 const bTextSources=new WeakMap();
 function bLocalizeStatic(root){
  if(!root)return;
- const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+ const walker=document.createTreeWalker(root,4); // SHOW_TEXT; compatible with lightweight DOM implementations.
  let node;while((node=walker.nextNode())){
   const p=node.parentElement;if(!p||p.closest('svg,script,style,[data-t],[data-rx2],[data-z1-label],#bName,#bLevel,#bNext,#bXPText,#bParty,#bPresence,#bFriendsTitle,#bFriends,#bRewardGrid,#bThemeGrid,#bRewardsHint'))continue;
   const original=bTextSources.get(node)||node.nodeValue,key=original.trim();
@@ -9979,7 +9979,7 @@ function bLocalizeUI(){
  for(const el of document.querySelectorAll('[data-b-aqua-level]'))el.textContent=bL('Level {0}',el.dataset.bAquaLevel)+' · '+el.dataset.bAquaName;
  for(const id of ['bLobby','bRewardsMenu','bThemesMenu','bMapsMenu','bAquaMenu','z1Home','rxSimpleActions','bReturn','bCompactReturn'])bLocalizeStatic($(id));
  // Only static shared navigation labels, never usernames, chat or mutable account data.
- for(const el of document.querySelectorAll('.z1-screen-head,.z1-menu-group,.z1-menu-grid,.rx-menu-tabs,#graphicsMenu h3,#rx2HubMenu h2,#x4HubMenu h2,#x5HubMenu h2,#zHubMenu h2,#rxSettingsMenu h2,#zzSpecialMenu h2'))bLocalizeStatic(el);
+ for(const el of document.querySelectorAll('.z1-screen-head,.z1-menu-group,.rx-menu-tabs,#graphicsMenu h3,#rx2HubMenu h2,#x4HubMenu h2,#x5HubMenu h2,#zHubMenu h2,#rxSettingsMenu h2,#zzSpecialMenu h2'))bLocalizeStatic(el);
  bDraw();
  if($('bRewardsMenu')&&!$('bRewardsMenu').classList.contains('hide'))bDrawRewards();
  if($('bThemesMenu')&&!$('bThemesMenu').classList.contains('hide'))bDrawThemes();
@@ -10001,7 +10001,7 @@ function bMountLobby(){const main=$('mainMenu');const root=document.createElemen
  const actions={quick:()=>window.RXZ5ClassicMenu?.playQuick(),modes:()=>showScreen('z1PlayMenu'),city:()=>$('z1CityEntry').click(),collection:()=>showScreen('z1CollectionMenu'),curator:()=>bOpenExisting('rx-a-curator-tab'),season:()=>bOpenExisting('rx-a-season-tab',()=>$('z1HomePass').click()),shop:()=>$('shopBtn').click(),rewards:()=>bOpen('bRewardsMenu'),themes:()=>bOpen('bThemesMenu'),settings:()=>showScreen('z1SettingsMenu'),friends:()=>{$('z1FriendsBtn').click();},legacy:()=>{main.classList.remove('b-modern');bSyncLayout();},maps:()=>bOpen('bMapsMenu'),aqua:()=>bOpen('bAquaMenu')};
  for(const btn of root.querySelectorAll('[data-b-action]'))btn.onclick=actions[btn.dataset.bAction];
  $('z1Home').append(crownButton('Coastal map collections',()=>bOpen('bMapsMenu'),'secondary'),crownButton('Level rewards',()=>bOpen('bRewardsMenu'),'secondary'),crownButton('Themes',()=>bOpen('bThemesMenu'),'secondary'));
- $('rxSimpleActions').append(crownButton('Coastal lobby',()=>{if(main.classList.contains('rx-simple-active'))$('rxSimpleToggle').click();main.classList.add('b-modern');bSyncLayout();},'secondary','bCompactReturn'));bLoadPrefs();bApplyTheme();bSyncLayout();main.addEventListener('rx-menu-layout',bSyncLayout);const prior=showScreen;showScreen=function bScreen(id){const result=prior(id);bSyncLayout();bLocalizeUI();if(id==='mainMenu')void bRefresh();return result;};
+ $('rxSimpleActions').append(crownButton('Coastal lobby',()=>{if(main.classList.contains('rx-simple-active'))$('rxSimpleToggle').click();main.classList.add('b-modern');bSyncLayout();},'secondary','bCompactReturn'));bLoadPrefs();bApplyTheme();bSyncLayout();main.addEventListener('rx-menu-layout',bSyncLayout);const prior=showScreen;showScreen=function bScreen(id){const result=prior(id);bSyncLayout();if(id==='mainMenu')void bRefresh();else if(id.startsWith('b')||id.startsWith('z1'))bLocalizeStatic($(id));return result;};
  window.addEventListener('rx5-auth-changed',()=>{bSyncAccount();void bRefresh(true);});
 }
 function z1MountUI(){
