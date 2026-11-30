@@ -216,5 +216,5 @@ export function createZ5Expansion({db,fail,allowed,clients,isFriend,blocked=()=>
     cutConnection(clients.get(user.id),'Password recovered. Sign in again.');
     return {ok:true,message:'Password updated. Sign in with your new password.'};
   }
-  return {get,post,reset,onBlock:parties.onBlock,onStart,onInput,onRejectedInput,onFrame,onEnd,loadEvolutionLevels};
+  return {get,post,reset,onBlock:parties.onBlock,partyFor:parties.get,onStart,onInput,onRejectedInput,onFrame,onEnd,loadEvolutionLevels};
 }
