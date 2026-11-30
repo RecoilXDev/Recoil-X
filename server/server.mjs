@@ -17,6 +17,7 @@ import { createZ5Operations } from './z5-operations.mjs';
 import { startZ5Backups } from './z5-backups.mjs';
 import { createZ5Expansion } from './z5-expansion.mjs';
 import {createSafePlay} from './b2-safe-play.mjs';
+import {createVoiceRelay} from './b2-voice.mjs';
 import {createAccountSessions,createDeliveryPolicy} from './a-foundation.mjs';
 import {createServerShield} from './a-server-shield.mjs';
 import {createCitySessions} from './a1-city-sessions.mjs';
@@ -260,6 +261,12 @@ export function createRecoilServer(options = {}) {
 
   const profile = user => ({ id:user.id, name:user.name, admin:!!user.admin, joins:!!user.joins });
   const isFriend = (a,b) => !safePlay.blocked(a,b)&&!!findFriend.get(...roomPair(a,b))?.accepted;
+  // Only accounts independently verified by the operator as eligible adults enter the initial beta.
+  const voiceApproved=new Set((options.voiceApproved??String(process.env.RX_VOICE_APPROVED_ADULTS||'').split(',')).map(canonical).filter(Boolean));
+  const voiceEligible=u=>voiceApproved.has(u.handle)&&clients.get(u.id)?.tokenHash===u.token_hash&&!overdriveData.muted(u.id,sqlTime());
+  function voiceGroup(id,channel){if(!clients.has(id))return null;if(channel==='party'){const p=expansion.partyFor(id);return p&&p.members.length>1?'party:'+p.id:null;}return overdrive.voiceGroup(id,channel);}
+  const voice=createVoiceRelay({authenticate,eligible:voiceEligible,group:voiceGroup,canHear:(a,b)=>!safePlay.blocked(a,b)&&!safePlay.muted(b,a),WebSocket,originOk,allowed});
+  function safetyView(u){return {...safePlay.view(u),voice:{available:voiceEligible(u),channels:['party','duel','team'],reason:voiceEligible(u)?'Join an eligible private channel.':'Voice beta requires independently verified adult account approval and an active game connection.'}};}
   function contact(user, name) {
     const row = byName.get(canonical(name));
     if (!row || row.id === user.id || overdriveData.banned(row.id,sqlTime())) throw fail(404, 'Player is unavailable.');
@@ -477,7 +484,7 @@ export function createRecoilServer(options = {}) {
         if(!allowed('shared-map-read:'+user.id,30,60000))throw fail(429,'Wait before opening more maps.');
         return overdriveData.loadMap(new URL(req.url,'http://localhost').searchParams.get('code'));
       }
-      if (path === '/b2/safety') return safePlay.view(user);
+      if (path === '/b2/safety') return safetyView(user);
       if (path === '/friends') {
         const friends = roster.all(user.id,user.id,user.id).filter(row=>!safePlay.blocked(user.id,row.id)&&!overdriveData.banned(row.id,sqlTime())).map(row=>({
           name:row.name, status:row.accepted?'friend':row.requester===user.id?'sent':'incoming',
@@ -574,7 +581,7 @@ export function createRecoilServer(options = {}) {
           const [lo,hi]=roomPair(user.id,target.id);st('DELETE FROM friends WHERE lo=? AND hi=?').run(lo,hi);
           const a=clients.get(user.id),b=clients.get(target.id);if(a?.room&&a.room===b?.room)leave(a,'Player blocked.');
           expansion.onBlock?.(user.id,target.id);refresh(user.id);refresh(target.id);
-        }return result;
+        }return safetyView(user);
       }
       if (path === '/friends') return doFriend(user,body);
       if (path === '/messages') return directMessage(user,contact(user,body.name),body.body);
@@ -631,9 +638,9 @@ export function createRecoilServer(options = {}) {
       }catch{res.writeHead(404).end();}
       return;
     }
-    if(path==='/b2-safe-play.js'){
+    if(path==='/b2-safe-play.js'||path==='/b2-voice.js'){
       if(req.method!=='GET'&&req.method!=='HEAD'){res.writeHead(405).end();return;}
-      try{const js=readFileSync(new URL('./b2-safe-play.js',import.meta.url));res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-cache'});res.end(req.method==='HEAD'?undefined:js);}catch{res.writeHead(404).end();}return;
+      try{const js=readFileSync(new URL('.'+path,import.meta.url));res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-cache'});res.end(req.method==='HEAD'?undefined:js);}catch{res.writeHead(404).end();}return;
     }
     if (path === '/z5-ingame.js') {
       if(req.method!=='GET'&&req.method!=='HEAD'){res.writeHead(405).end();return;}
@@ -698,7 +705,7 @@ export function createRecoilServer(options = {}) {
     if (path === '/' || path === '/index.html') {
       if (req.method!=='GET'&&req.method!=='HEAD') {res.writeHead(405).end();return;}
       try {
-        const html = readFileSync(htmlPath,'utf8').replace(/<\/body>/i,'<script src="/admin-panel.js" defer></script><script src="/z5-panel.js" defer></script><script src="/z5-economy-panel.js" defer></script><script src="/z5-matchhub.js" defer></script><script src="/z5-ingame.js" defer></script><script src="/z5-expansion.js" defer></script><script src="/z5-player-guide.js" defer></script><script src="/a-curator.js" defer></script><script src="/a-control-center.js" defer></script><script src="/b2-safe-play.js" defer></script></body>');
+        const html = readFileSync(htmlPath,'utf8').replace(/<\/body>/i,'<script src="/admin-panel.js" defer></script><script src="/z5-panel.js" defer></script><script src="/z5-economy-panel.js" defer></script><script src="/z5-matchhub.js" defer></script><script src="/z5-ingame.js" defer></script><script src="/z5-expansion.js" defer></script><script src="/z5-player-guide.js" defer></script><script src="/a-curator.js" defer></script><script src="/a-control-center.js" defer></script><script src="/b2-voice.js" defer></script><script src="/b2-safe-play.js" defer></script></body>');
         res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache'});
         res.end(req.method==='HEAD'?undefined:html);
       } catch {res.writeHead(404).end('Put index.html beside the server folder.');}
@@ -790,6 +797,7 @@ export function createRecoilServer(options = {}) {
   }
 
   server.on('upgrade',(req,socket,head)=>{
+    if(req.url==='/rx-voice'){voice.upgrade(req,socket,head);return;}
     if (req.url!=='/rx-live' || !originOk(req) || !WebSocket.isWebSocket(req) ||
       !allowed('upgrade:'+req.socket.remoteAddress,70,60000)) {socket.destroy();return;}
     let releasePending;
@@ -853,7 +861,7 @@ export function createRecoilServer(options = {}) {
   },60000);
   cleanup.unref();
   server.on('close',()=>{
-    clearInterval(cleanup);backups.stop();overdrive.close();
+    clearInterval(cleanup);backups.stop();voice.close();overdrive.close();
     for (const c of clients.values()) cutConnection(c,'Game server stopped.');
     db.close();
   });
