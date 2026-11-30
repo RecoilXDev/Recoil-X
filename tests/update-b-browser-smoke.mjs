@@ -75,6 +75,19 @@ try{
   await page.locator('#bMapsMenu').waitFor({state:'visible'});
   assert.ok((await page.locator('#bMapsMenu').textContent()).includes('Classic favorites'));
   await page.locator('#bMapsMenu .z1-back').click();
+  await page.locator('#bLobby [data-b-action=download]').click();
+  await page.locator('#bDownloadMenu').waitFor({state:'visible'});
+  const downloads=page.locator('#bDownloadMenu .rx-download-link');
+  assert.equal(await downloads.count(),2);
+  assert.match(await downloads.nth(0).getAttribute('href'),/RECOIL-X-win-x64-setup\.exe$/);
+  assert.match(await downloads.nth(1).getAttribute('href'),/RECOIL-X-android\.apk$/);
+  await page.locator('#bDownloadMenu .z1-back').click();
+  await page.locator('#bLobby [data-b-action=settings]').click();
+  await page.locator('#rxDownloadSettings summary').click();
+  assert.equal(await page.locator('#rxDownloadSettings summary').textContent(),'Download');
+  assert.equal(await page.locator('#rxDownloadSettings .rx-download-link').count(),2);
+  assert.equal(await page.locator('#rxDownloadSettings #z3Install').count(),1);
+  await page.locator('#z1SettingsMenu .z1-back').click();
   assert.deepEqual(errors,[],'uncaught browser errors');
   await context.close();console.log('PASS '+(tv?'Samsung TV user-agent':'desktop')+' device screen, lobby, navigation, weapon previews and box menu');
  }

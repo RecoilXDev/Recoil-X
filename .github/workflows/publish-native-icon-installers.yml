@@ -1,0 +1,55 @@
+name: Publish verified native icon installers
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-native-icon-installers.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: native-icon-installer-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_RUN: '46409864022'
+      BUILD_SHA: '4980e9ed5d009eef38e6666efd42306cbac63094'
+      TAG: b1-native-icons-2026-11-30
+    steps:
+      - name: Verify original successful build
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN" | jq -e --arg sha "$BUILD_SHA" '.conclusion == "success" and .head_sha == $sha'
+      - name: Retrieve verified installer artifacts
+        run: |
+          set -euo pipefail
+          gh run download "$BUILD_RUN" --name RECOIL-X-Windows-x64-EXE --dir windows
+          gh run download "$BUILD_RUN" --name RECOIL-X-Android-APK --dir android
+          mkdir release
+          test "$(find windows -type f -name '*.exe' | wc -l)" = 1
+          test "$(find android -type f -name '*.apk' | wc -l)" = 1
+          cp "$(find windows -type f -name '*.exe')" release/RECOIL-X-win-x64-setup.exe
+          cp "$(find android -type f -name '*.apk')" release/RECOIL-X-android.apk
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          with open('release/RECOIL-X-win-x64-setup.exe','rb') as f:
+              assert f.read(2) == b'MZ'
+          with ZipFile('release/RECOIL-X-android.apk') as z:
+              assert 'AndroidManifest.xml' in z.namelist()
+              assert len([n for n in z.namelist() if n.endswith('/recoil_icon.png')]) >= 5
+          PY
+          (cd release && sha256sum *.exe *.apk > SHA256SUMS.txt)
+      - name: Publish public installer links
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release view "$TAG" --json assets | jq -e '[.assets[].name] | contains(["RECOIL-X-win-x64-setup.exe","RECOIL-X-android.apk","SHA256SUMS.txt"])'
+          else
+            gh release create "$TAG" --target "$BUILD_SHA" --title "RECOIL X B.1 — Native icon installers" --notes "Verified build 46409864022. Windows x64 installer is unsigned; Android APK is debug-signed. Both connect to https://recoil-x.alwaysdata.net/. Internet required for online play. Existing Android installations signed with a different debug key may require reinstalling." --latest=false release/*
+          fi
