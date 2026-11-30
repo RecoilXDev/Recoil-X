@@ -9,7 +9,7 @@ document.head.append(css);
 const overlay=document.createElement('div');overlay.id='rx5-exp-wrap';
 overlay.innerHTML='<section id="rx5-exp-panel" role="dialog" aria-modal="true" aria-label="RECOIL X Multiplayer"><div style="display:flex;justify-content:space-between;gap:12px"><div><h2>RECOIL X · MULTIPLAYER</h2><p class="muted">Friend Parties · Evolutions · Spectating · Account Security</p></div><button id="rx5-exp-close">Close ✕</button></div><p id="rx5-exp-status" role="status"></p><div class="tabs"><button data-tab="party">Friend Parties</button><button data-tab="evolution">Weapon Evolutions</button><button data-tab="broadcast">Broadcast</button><button data-tab="recovery">Recovery</button><button data-tab="network">Network</button></div><div id="rx5-exp-body"></div></section>';
 document.body.append(overlay);
-let tab='party',timer=null,broadcastCode=null;
+let tab='party',timer=null,inviteTimer=null,broadcastCode=null;
 const status=(message,bad=false)=>{const e=$('rx5-exp-status');e.textContent=message||'';e.style.color=bad?'#ffa7a7':'#ffcf88'};
 const token=()=>sessionStorage.getItem('rx5-token');
 async function api(path,body,auth=true,signal=undefined){
@@ -18,14 +18,15 @@ async function api(path,body,auth=true,signal=undefined){
  const payload=await response.json();if(!response.ok)throw Error(payload.error||'Request failed.');return payload;
 }
 const body=()=> $('rx5-exp-body');
-function stop(){if(timer!==null){clearInterval(timer);timer=null;}}
+function stop(){if(inviteTimer!==null){clearTimeout(inviteTimer);inviteTimer=null;}if(timer!==null){clearInterval(timer);timer=null;}}
 function close(){stop();body().replaceChildren();overlay.classList.remove('open');status('');}
 async function open(){overlay.classList.add('open');document.exitPointerLock?.();await show(tab);}
 async function show(next){stop();tab=next;body().textContent='Loading...';status('');
  try{
  if(next==='party'){
- const d=await api('z5/party'),p=d.party,inv=d.invited;
- body().innerHTML='<div class="section"><h3>Your party</h3>'+(p?'<p>Leader: '+esc(p.leader)+' · Members: '+esc(p.members.join(', '))+'</p><button data-do="invite">Invite friend</button><input id="rx5-exp-friend" placeholder="Friend account name"><button data-do="party-queue">Assemble ranked squad</button><button data-do="leave">Leave party</button>':'<p>No party yet.</p><button data-do="create">Create party</button>')+'</div>'+(inv?'<div class="section"><h3>Party invitation</h3><p>From party leader '+esc(inv.leader)+'</p><button data-do="accept">Accept</button><button data-do="decline">Decline</button></div>':'')+'<p class="muted">Friends must accept invites. Party sizes 2, 3 or 5 can assemble an existing ranked squad; all members must ready up before matchmaking.</p>';
+ const d=await api('z5/party'),p=d.party,inv=d.invited;if(tab!==next||!overlay.classList.contains('open'))return;
+ body().innerHTML='<div class="section"><h3>Your party</h3>'+(p?'<p>Leader: '+esc(p.leader)+' · Members: '+esc(p.members.join(', '))+'</p><button data-do="invite">Invite friend</button><input id="rx5-exp-friend" placeholder="Friend account name"><button data-do="party-queue">Assemble ranked squad</button><button data-do="leave">Leave party</button>':'<p>No party yet.</p><button data-do="create">Create party</button>')+'</div>'+(inv?'<div class="section" id="rx5-exp-invite"><h3>Party invitation</h3><p>From party leader '+esc(inv.leader)+'</p><button data-do="accept">Accept</button><button data-do="decline">Decline</button></div>':'')+'<p class="muted">Friends must accept invites. Party sizes 2, 3 or 5 can assemble an existing ranked squad; all members must ready up before matchmaking.</p>';
+ if(inv){inviteTimer=setTimeout(()=>{if(tab==='party'&&overlay.classList.contains('open')){$('rx5-exp-invite')?.remove();status('Party invitation expired.');}inviteTimer=null;},Math.max(0,Math.min(60000,Number(inv.remainingMs)||0)));}
  }else if(next==='evolution'){
  const d=await api('z5/evolutions');
  const perks=w=>{const b=w.bonuses||{},items=[];
@@ -63,7 +64,7 @@ overlay.addEventListener('click',async e=>{
  const action=btn.dataset.do;if(!action)return;
  try{
  if(['create','leave','accept','decline'].includes(action)){await api('z5/party',{action});await show('party');status('Party updated.');}
- else if(action==='invite'){const name=$('rx5-exp-friend')?.value?.trim();if(!name)throw Error('Enter a friend name.');await api('z5/party',{action:'invite',name});status('Invitation sent.');}
+ else if(action==='invite'){const name=$('rx5-exp-friend')?.value?.trim();if(!name)throw Error('Enter a friend name.');await api('z5/party',{action:'invite',name});status('Invitation sent · expires in 60 seconds.');inviteTimer=setTimeout(()=>{if(tab==='party'&&overlay.classList.contains('open'))status('Invitation expired unless accepted.');inviteTimer=null;},60000);}
  else if(action==='party-queue'){const d=await api('z5/party',{action:'queue'});status('Ranked squad created: '+d.code+'. Ready up through Multiplayer.');}
  else if(['enable','disable'].includes(action)){const d=await api('z5/spectate',{action});await show('broadcast');status(action==='enable'?'Broadcast enabled: '+d.code:'Broadcast disabled.');}
  else if(action==='refresh')await show('broadcast');
