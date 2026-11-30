@@ -23,7 +23,7 @@ export function createZ5Expansion({db,fail,allowed,clients,isFriend,contact,over
       id INTEGER PRIMARY KEY,player INTEGER NOT NULL REFERENCES users(id),at INTEGER NOT NULL,kind TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS rx5_input_evidence_player ON rx5_input_evidence(player,id DESC);
   `);
-  const parties=createFriendParties();
+  const parties=createFriendParties({clock});
   const audit=createAntiCheat({maxSpeed:110,now:clock});
   const cameras=createKillcam({maxFrames:120});
   const streams=createBroadcastSpectating({delayMs:10000,maxViewers:20,now:clock});
@@ -133,8 +133,8 @@ export function createZ5Expansion({db,fail,allowed,clients,isFriend,contact,over
           const target=contact(user,body.name);
           if(!isFriend(user.id,target.id))throw fail(403,'Only accepted friends may join.');
           const invite=parties.invite(user.id,target.id);
-          send(clients.get(target.id),{type:'z5:party-invite',from:user.name});
-          return {invited:target.name,partyId:invite.partyId};
+          send(clients.get(target.id),{type:'z5:party-invite',from:user.name,expiresAt:invite.expiresAt});
+          return {invited:target.name,partyId:invite.partyId,expiresAt:invite.expiresAt};
         }
         case 'accept':return {party:parties.accept(user.id)};
         case 'decline':parties.decline(user.id);return {ok:true};
