@@ -4,7 +4,7 @@ export function createVoiceRelay({authenticate,eligible,group,canHear,WebSocket,
  const peers=new Map(),pending=new Set();
  function send(p,msg){if(p.ws.readyState===1&&!p.socket.destroyed&&p.socket.writableLength<16000)p.ws.send(JSON.stringify(msg));}
  function stop(p,reason){if(peers.get(p.id)===p)peers.delete(p.id);p.ws.close(1000,reason);p.socket.destroy();}
- function valid(p){try{return eligible(p.user)&&group(p.id,p.channel)&&authenticate(p.token).id===p.id;}catch{return false;}}
+ function valid(p){try{return eligible(p.user)&&group(p.id,p.channel)===p.groupKey&&authenticate(p.token).id===p.id;}catch{return false;}}
  function route(p,bytes){
   if(!valid(p)){stop(p,'Voice access ended');return;}
   const key=group(p.id,p.channel);if(!key)return;
@@ -29,12 +29,12 @@ export function createVoiceRelay({authenticate,eligible,group,canHear,WebSocket,
      const d=JSON.parse(event.data);if(d.type!=='join'||!VOICE_CHANNELS.has(d.channel))throw Error();
      const user=authenticate(d.token);if(!eligible(user)||!group(user.id,d.channel)||peers.size>=maxConnections)throw Error();
      const old=peers.get(user.id);if(old)stop(old,'Voice session replaced');
-     p={...entry,id:user.id,user,token:d.token,channel:d.channel,since:clock(),count:0};
+     p={...entry,id:user.id,user,token:d.token,channel:d.channel,groupKey:group(user.id,d.channel),since:clock(),count:0};
      pending.delete(entry);clearTimeout(timeout);peers.set(p.id,p);send(p,{type:'ready',channel:p.channel});return;
     }
     if(peers.get(p.id)!==p)return;
     if(typeof event.data==='string'){if(event.data==='leave')stop(p,'Voice ended');return;}
-    if(Buffer.isBuffer(event.data)||ArrayBuffer.isView(event.data))route(p,event.data);
+    if(Buffer.isBuffer(event.data)||ArrayBuffer.isView(event.data))route(p,Buffer.from(event.data.buffer,event.data.byteOffset,event.data.byteLength));else if(event.data instanceof ArrayBuffer)route(p,Buffer.from(event.data));
    }catch{send(entry,{type:'error',message:'Voice is unavailable for this account or channel.'});ws.close(1008,'Voice unavailable');}
   });
   ws.on('close',()=>{clearTimeout(timeout);pending.delete(entry);if(p&&peers.get(p.id)===p)peers.delete(p.id);});
