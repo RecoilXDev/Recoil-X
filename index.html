@@ -1169,6 +1169,53 @@ body[data-b-theme] .vx-knife-preview{background:radial-gradient(ellipse,var(--b-
 body[data-b-theme] :is(#overlay button,.social-panel button,#rx5CollectionHub button):disabled{opacity:.58;cursor:not-allowed}
 @media (prefers-reduced-motion:reduce){#bLobby *,#overlay .panel *,#crateReveal,#v8Reveal{animation:none!important;transition:none!important}}
 
+
+/* B.1 settings: use the active theme for formerly unthemed legacy controls. */
+body[data-b-theme] #overlay :is(#z1SettingsMenu,#bDownloadMenu){
+  --rx-settings-button:var(--b-button);
+  --rx-settings-glass:var(--b-gloss);
+  --rx-settings-edge:var(--b-menu-edge);
+}
+body[data-b-theme=aero] #overlay :is(#z1SettingsMenu,#bDownloadMenu){
+  --rx-settings-button:linear-gradient(180deg,#b6ebff 0%,#369dc9 20%,#117db5 43%,#075783 72%,#298cb5 100%);
+  --rx-settings-glass:linear-gradient(145deg,#67c4e1 0%,#1b80ae 25%,#105781 70%,#278db0 100%);
+  --rx-settings-edge:#b9f7ff;
+}
+body[data-b-theme] #overlay #z1SettingsMenu :is(.settings,.z3-settings),
+body[data-b-theme] #overlay :is(#z1SettingsMenu,#bDownloadMenu) .rx-download-grid article{
+  background:var(--rx-settings-glass)!important;border:1px solid var(--rx-settings-edge)!important;
+  border-radius:16px;color:var(--b-ink)!important;
+  box-shadow:inset 0 1px 3px #ffffff80,0 3px 8px #0003;
+}
+body[data-b-theme] #overlay #z1SettingsMenu .settings{padding:12px;gap:8px}
+body[data-b-theme] #overlay #z1SettingsMenu :is(.settings label,.z3-settings label),
+body[data-b-theme] #overlay :is(#z1SettingsMenu,#bDownloadMenu) .rx-native-downloads :is(h3,p){color:var(--b-ink)!important}
+body[data-b-theme] #overlay #z1SettingsMenu :is(.settings button,.settings select,.z3-settings summary,.z3-settings select,.z3-settings button),
+body[data-b-theme] #overlay :is(#z1SettingsMenu,#bDownloadMenu) :is(.rx-download-link,.rx-download-fallback a){
+  box-sizing:border-box;min-height:42px;padding:9px 12px;
+  background:var(--rx-settings-button)!important;color:var(--b-ink)!important;
+  border:1px solid var(--rx-settings-edge)!important;border-radius:14px!important;
+  box-shadow:inset 0 2px 3px #ffffff80,inset 0 -2px 5px #ffffff38,0 2px 5px #0004;
+  font-weight:800;text-shadow:0 1px 3px #000c!important;
+}
+body[data-b-theme] #overlay #z1SettingsMenu .rx-language-quick{flex:1 0 100%;max-width:100%;margin:4px 0}
+body[data-b-theme] #overlay #z1SettingsMenu .rx-language-quick button[aria-pressed=true]{
+  border-color:var(--b-menu-accent)!important;outline:2px solid var(--b-menu-accent);
+  outline-offset:-3px;box-shadow:inset 0 1px 3px #fff9,0 0 7px var(--b-menu-accent);
+}
+body[data-b-theme] #overlay #z1SettingsMenu .z3-settings[open]>summary{margin-bottom:10px}
+body[data-b-theme] #overlay #z1SettingsMenu .z3-settings label{padding:5px 0;line-height:1.5}
+body[data-b-theme] #overlay #z1SettingsMenu .z3-settings input[type=checkbox]{accent-color:var(--b-menu-accent);width:18px;height:18px;vertical-align:middle}
+body[data-b-theme] #overlay #z1SettingsMenu :is(.settings,.z3-settings) select option{background:var(--b-menu-dark);color:var(--b-ink)}
+body[data-b-theme] #overlay :is(#z1SettingsMenu,#bDownloadMenu) .rx-download-fallback a{display:inline-flex;align-items:center;text-decoration:none}
+body[data-b-theme] #overlay :is(#z1SettingsMenu,#bDownloadMenu) :is(button,select,summary,a,input):focus-visible{
+  outline:3px solid var(--b-menu-accent)!important;outline-offset:2px;
+}
+body[data-b-theme] #overlay :is(#z1SettingsMenu,#bDownloadMenu) :is(button,a,summary):hover{border-color:var(--b-menu-accent)!important}
+body[data-b-theme] #overlay #z1SettingsMenu .z3-settings :is(select,button){max-width:100%}
+@media(max-width:480px){body[data-b-theme] #overlay #z1SettingsMenu .settings{padding:8px;gap:5px}
+  body[data-b-theme] #overlay #z1SettingsMenu .rx-language-quick button{padding:7px 9px;min-width:48px}}
+
 </style>
 </head>
 <body>
