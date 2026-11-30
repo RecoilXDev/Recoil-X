@@ -492,7 +492,7 @@ export function createRecoilServer(options = {}) {
         if (!isFriend(user.id,target.id)) throw fail(403,'Accept a friend request first.');
         const rows = st('SELECT id,sender,body,sent FROM messages WHERE lo=? AND hi=? ORDER BY id DESC LIMIT 50')
           .all(...roomPair(user.id,target.id)).reverse();
-        return { messages:rows.map(m=>({id:m.id,from:m.sender===user.id?user.name:target.name,
+        return { messages:rows.filter(m=>!safePlay.muted(user.id,m.sender)).map(m=>({id:m.id,from:m.sender===user.id?user.name:target.name,
           to:m.sender===user.id?target.name:user.name,body:m.body,sent:m.sent})) };
       }
     }
