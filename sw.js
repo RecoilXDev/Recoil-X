@@ -1,6 +1,6 @@
 const scope=new URL(self.registration.scope);
 const prefix='recoil-x-shell:'+scope.pathname+':';
-const cacheName=prefix+'recoil-city-3d-radio-b1-coastal-paradise-download-2';
+const cacheName=prefix+'recoil-city-3d-radio-b1-coastal-hotfix-3';
 const shell=new URL('index.html',scope).href;
 const assets=['index.html','manifest.webmanifest','recoil-icon-192.png','recoil-icon-512.png',
   'server/recoil-city-world.js','server/recoil-city-view.js','server/recoil-city-radio.js','server/city-radio/tracks.json',
@@ -27,7 +27,7 @@ async function stored(url){
 }
 
 function navigate(event,url){
-  const online=fetch(event.request);
+  const online=fetch(event.request,{cache:'no-cache'});
   if(!url.search){
     event.waitUntil(online.then(async response=>{
       if(!response.ok||response.redirected||!/^text\/html\b/i.test(response.headers.get('Content-Type')||''))return;
@@ -47,7 +47,7 @@ self.addEventListener('fetch',event=>{
   if(request.mode==='navigate'&&shellPaths.has(url.pathname)){
     navigate(event,url);
   }else if(themeAssets.has(url.href)){
-    event.respondWith((async()=>{const hit=await stored(url.href);if(hit)return hit;const response=await fetch(request);if(response.ok){try{await (await caches.open(cacheName)).put(url.href,response.clone());}catch{}}return response;})());
+    event.respondWith((async()=>{try{const response=await fetch(request,{cache:'no-cache'});if(response.ok){try{await (await caches.open(cacheName)).put(url.href,response.clone());}catch{}return response;}return (await stored(url.href))||response;}catch{return (await stored(url.href))||Response.error();}})());
   }else if(assets.includes(url.href)&&url.pathname.endsWith('.mp3')){
     event.respondWith(fetch(request).catch(async()=>{
       const recording=await stored(url.href);if(!recording)return Response.error();
@@ -62,6 +62,6 @@ self.addEventListener('fetch',event=>{
         'Content-Length':end-start+1,'Content-Range':'bytes '+start+'-'+end+'/'+size}});
     }));
   }else if(assets.includes(url.href)){
-    event.respondWith(fetch(request).catch(async()=>(await stored(url.href))||Response.error()));
+    event.respondWith(fetch(request,{cache:'no-cache'}).then(async response=>{if(response.ok){try{await (await caches.open(cacheName)).put(url.href,response.clone());}catch{}return response;}return response.status>=500?(await stored(url.href))||response:response;}).catch(async()=>(await stored(url.href))||Response.error()));
   }
 });
