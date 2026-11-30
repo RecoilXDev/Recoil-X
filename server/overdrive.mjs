@@ -16,7 +16,7 @@ const maxQueue = 200;
 const passwordKey = (value,salt) => scryptSync(value,salt,32,{N:1024,r:8,p:1});
 const readPassword = value => typeof value === 'string' && value.length <= 64 ? value : '';
 
-export function createOverdrive({client, send, store, fail, allowed, leaveLegacy, cleanChat, clock=Date.now, onError=console.error, onSettled=()=>{}, clanOf=()=>null,onLiveInput=()=>{},onLiveRejected=()=>{},onLiveFrame=()=>{},onLiveEnd=()=>{},onLiveStart=()=>{},loadEvolutionLevels=()=>new Map(),canSendSnapshot=()=>true,loadCuratorField=null,displayTitle=()=>null,loadDawnEquipment=()=>[]}) {
+export function createOverdrive({client, send, store, fail, allowed, leaveLegacy, cleanChat, clock=Date.now, onError=console.error, onSettled=()=>{}, clanOf=()=>null,onLiveInput=()=>{},onLiveRejected=()=>{},onLiveFrame=()=>{},onLiveEnd=()=>{},onLiveStart=()=>{},loadEvolutionLevels=()=>new Map(),canSendSnapshot=()=>true,loadCuratorField=null,displayTitle=()=>null,loadDawnEquipment=()=>[],canChat=()=>true}) {
   const rooms = new Map();
   const membership = new Map();
   const queue = new Map();
@@ -381,7 +381,7 @@ export function createOverdrive({client, send, store, fail, allowed, leaveLegacy
     if(action==='chat'){
       demand(!store.muted(c.id,now),403,'Your chat is muted.');
       demand(allowed('chat:'+c.id,12,10000),429,'You are sending messages too quickly.');
-      broadcast(room,'chat',{from:member.name,body:cleanChat(data.body)});
+      broadcast(room,'chat',{from:member.name,body:cleanChat(data.body)},p=>canChat(c.id,p.id));
       return;
     }
     if(action==='draft'){
