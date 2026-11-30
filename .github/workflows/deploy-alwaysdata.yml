@@ -148,7 +148,7 @@ jobs:
           import assert from 'node:assert/strict';
           const source=readFileSync('index.html','utf8');
           const live=readFileSync('/tmp/recoil-z5-live.html','utf8');
-          const scripts=['admin-panel','z5-panel','z5-economy-panel','z5-matchhub','z5-ingame','z5-expansion','z5-player-guide','a-curator','a-control-center','b2-safe-play','b2-voice'].map(name=>'<script src="/'+name+'.js" defer></script>').join('');
+          const scripts=['admin-panel','z5-panel','z5-economy-panel','z5-matchhub','z5-ingame','z5-expansion','z5-player-guide','a-curator','a-control-center','b2-voice','b2-safe-play'].map(name=>'<script src="/'+name+'.js" defer></script>').join('');
           const expected=source.replace(/<\/body>/i,scripts+'</body>');
           assert.ok(source.includes('name="rx-release"'),'Source must declare current release');
           assert.ok(live===expected,'Live HTML differs from the checked-out release');
