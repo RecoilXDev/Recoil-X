@@ -12,7 +12,7 @@ export function createSafePlay(db,{fail,clock=Date.now}){
  const count=db.prepare('SELECT COUNT(*) AS n FROM rx_b2_contacts WHERE owner=?');
  const blocked=(a,b)=>a!==b&&!!(has.get(a,b,'block')||has.get(b,a,'block'));
  const muted=(listener,sender)=>!!has.get(listener,sender,'mute');
- function view(user){return {contacts:list.all(user.id),voice:{available:false,reason:'Voice beta is disabled pending age assurance, relay infrastructure and device safety testing.'}};}
+ function view(user){return {contacts:list.all(user.id),voice:{available:false,reason:'Voice status requires an active authenticated game connection.'}};}
  function change(user,target,action){
   if(!target||target.id===user.id)throw fail(400,'Choose another player.');
   const kinds={block:'block',unblock:'block',mute:'mute',unmute:'mute'};
