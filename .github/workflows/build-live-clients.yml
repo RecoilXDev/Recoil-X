@@ -18,8 +18,22 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate approved coastal application icons
+        run: |
+          python -m pip install Pillow==11.3.0
+          python installers/generate-icons.py
       - name: Publish x64 WebView2 client
         run: dotnet publish installers/windows/RecoilX.csproj -c Release -r win-x64 --self-contained true -o build/win
+      - name: Verify embedded Windows application icon
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $icon = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path build/win/RecoilX.exe).Path)
+          if ($null -eq $icon) { throw 'Missing executable icon' }
+          $icon.Dispose()
       - name: Build unsigned Windows installer
         shell: pwsh
         run: |
@@ -45,9 +59,27 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate approved coastal application icons
+        run: |
+          python -m pip install Pillow==11.3.0
+          python installers/generate-icons.py
       - name: Build debug-signed Android APK for live server
         working-directory: installers/android
         run: gradle --no-daemon :app:assembleDebug
+      - name: Verify packaged launcher icon resources
+        working-directory: installers/android
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          apk = next(Path('app/build/outputs/apk/debug').glob('*.apk'))
+          with ZipFile(apk) as z:
+              icons = [n for n in z.namelist() if n.endswith('/recoil_icon.png')]
+              assert len(icons) >= 5, icons
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: RECOIL-X-Android-APK

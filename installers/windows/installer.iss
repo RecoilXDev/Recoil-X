@@ -1,11 +1,12 @@
 [Setup]
 AppId=RecoilX.Live
 AppName=RECOIL X
-AppVersion=2.0.0
+AppVersion=2.0.1
+SetupIconFile=RecoilX.ico
 DefaultDirName={localappdata}\Programs\RecoilX
 DefaultGroupName=RECOIL X
 OutputDir=..\..\dist
-OutputBaseFilename=RECOIL-X-B-win-x64-setup
+OutputBaseFilename=RECOIL-X-win-x64-setup
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 Compression=lzma2
