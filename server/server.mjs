@@ -16,6 +16,7 @@ import { createZ5Challenges, migrateZ5Challenges } from './z5-challenges.mjs';
 import { createZ5Operations } from './z5-operations.mjs';
 import { startZ5Backups } from './z5-backups.mjs';
 import { createZ5Expansion } from './z5-expansion.mjs';
+import {createSafePlay} from './b2-safe-play.mjs';
 import {createAccountSessions,createDeliveryPolicy} from './a-foundation.mjs';
 import {createServerShield} from './a-server-shield.mjs';
 import {createCitySessions} from './a1-city-sessions.mjs';
@@ -191,13 +192,14 @@ export function createRecoilServer(options = {}) {
   let expansion;
   let lastExpiry = 0;
   const overdriveData = overdriveStore(db,fail);
+  const safePlay=createSafePlay(db,{fail});
   const missions = missionStore(db,fail);
   const adminPatch = createAdminPatch(db,fail,()=>clients.size);
   const z5 = createZ5Core(db);
   const economy = createZ5Economy(db);
   const challenges = createZ5Challenges(db);
   const overdrive = createOverdrive({
-    client:id=>clients.get(id),send,store:overdriveData,fail,allowed,leaveLegacy:leave,cleanChat,
+    client:id=>clients.get(id),send,store:overdriveData,fail,allowed,leaveLegacy:leave,cleanChat,canChat:(from,to)=>!safePlay.blocked(from,to)&&!safePlay.muted(to,from),
     clanOf:id=>z5.clanFor(id),
     displayTitle:progression.displayTitle,
     loadDawnEquipment:id=>economy.dawnEquipment({id}),
@@ -220,7 +222,7 @@ export function createRecoilServer(options = {}) {
   const findFriend = st('SELECT requester,accepted FROM friends WHERE lo=? AND hi=?');
   const session = st(`SELECT u.*,s.expires,s.token_hash FROM sessions s JOIN users u ON s.account=u.id
     WHERE s.token_hash=? AND s.expires>?`);
-  expansion=createZ5Expansion({db,fail,allowed,clients,isFriend:(a,b)=>isFriend(a,b),contact,overdrive,byId,byName,
+  expansion=createZ5Expansion({db,fail,allowed,clients,isFriend:(a,b)=>isFriend(a,b),blocked:(a,b)=>safePlay.blocked(Number(a),Number(b)),contact,overdrive,byId,byName,
     canonical,passwordHash:(...args)=>shield.hashJob(()=>passwordHash(...args)),send,cutConnection});
   const roster = st(`SELECT u.id,u.name,u.joins,u.banned,f.accepted,f.requester
     FROM friends f JOIN users u ON u.id=CASE WHEN f.lo=? THEN f.hi ELSE f.lo END WHERE f.lo=? OR f.hi=? ORDER BY u.handle`);
@@ -257,7 +259,7 @@ export function createRecoilServer(options = {}) {
   }
 
   const profile = user => ({ id:user.id, name:user.name, admin:!!user.admin, joins:!!user.joins });
-  const isFriend = (a,b) => !!findFriend.get(...roomPair(a,b))?.accepted;
+  const isFriend = (a,b) => !safePlay.blocked(a,b)&&!!findFriend.get(...roomPair(a,b))?.accepted;
   function contact(user, name) {
     const row = byName.get(canonical(name));
     if (!row || row.id === user.id || overdriveData.banned(row.id,sqlTime())) throw fail(404, 'Player is unavailable.');
@@ -351,7 +353,7 @@ export function createRecoilServer(options = {}) {
       SELECT id FROM messages WHERE lo=? AND hi=? ORDER BY id DESC LIMIT 1 OFFSET 199
     )`).run(lo,hi,lo,hi);
     const message = { id:Number(result.lastInsertRowid), from:from.name, to:target.name, body, sent };
-    send(clients.get(target.id),{type:'dm',message});
+    if(!safePlay.muted(target.id,from.id))send(clients.get(target.id),{type:'dm',message});
     return { message };
   }
 
@@ -364,6 +366,7 @@ export function createRecoilServer(options = {}) {
   function doFriend(user, body) {
     const target = contact(user,body.name);
     const [lo,hi] = roomPair(user.id,target.id), current = findFriend.get(lo,hi);
+    if(body.action!=='remove'&&safePlay.blocked(user.id,target.id))throw fail(403,'Player is unavailable.');
     if (body.action === 'remove') {
       st('DELETE FROM friends WHERE lo=? AND hi=?').run(lo,hi);
       const a = clients.get(user.id), b = clients.get(target.id);
@@ -474,8 +477,9 @@ export function createRecoilServer(options = {}) {
         if(!allowed('shared-map-read:'+user.id,30,60000))throw fail(429,'Wait before opening more maps.');
         return overdriveData.loadMap(new URL(req.url,'http://localhost').searchParams.get('code'));
       }
+      if (path === '/b2/safety') return safePlay.view(user);
       if (path === '/friends') {
-        const friends = roster.all(user.id,user.id,user.id).filter(row=>!overdriveData.banned(row.id,sqlTime())).map(row=>({
+        const friends = roster.all(user.id,user.id,user.id).filter(row=>!safePlay.blocked(user.id,row.id)&&!overdriveData.banned(row.id,sqlTime())).map(row=>({
           name:row.name, status:row.accepted?'friend':row.requester===user.id?'sent':'incoming',
           online:!!row.accepted&&clients.has(row.id),
           playing:row.accepted&&row.joins ? rooms.get(row.id)?.label || '' : ''
@@ -563,6 +567,15 @@ export function createRecoilServer(options = {}) {
         if(!allowed('mission-save:'+user.id,160,60000))throw fail(429,'Mission saves are busy. Retry shortly.');
         return missions.write(user.id,body);
       }
+      if(path==='/b2/safety'){
+        if(!allowed('b2-safety:'+user.id,30,60000))throw fail(429,'Retry shortly.');
+        const target=byName.get(canonical(body.name));const result=safePlay.change(user,target,body.action);
+        if(body.action==='block'){
+          const [lo,hi]=roomPair(user.id,target.id);st('DELETE FROM friends WHERE lo=? AND hi=?').run(lo,hi);
+          const a=clients.get(user.id),b=clients.get(target.id);if(a?.room&&a.room===b?.room)leave(a,'Player blocked.');
+          expansion.onBlock?.(user.id,target.id);refresh(user.id);refresh(target.id);
+        }return result;
+      }
       if (path === '/friends') return doFriend(user,body);
       if (path === '/messages') return directMessage(user,contact(user,body.name),body.body);
       if (path === '/ban') {
@@ -617,6 +630,10 @@ export function createRecoilServer(options = {}) {
         res.end(req.method==='HEAD'?undefined:data);
       }catch{res.writeHead(404).end();}
       return;
+    }
+    if(path==='/b2-safe-play.js'){
+      if(req.method!=='GET'&&req.method!=='HEAD'){res.writeHead(405).end();return;}
+      try{const js=readFileSync(new URL('./b2-safe-play.js',import.meta.url));res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-cache'});res.end(req.method==='HEAD'?undefined:js);}catch{res.writeHead(404).end();}return;
     }
     if (path === '/z5-ingame.js') {
       if(req.method!=='GET'&&req.method!=='HEAD'){res.writeHead(405).end();return;}
@@ -681,7 +698,7 @@ export function createRecoilServer(options = {}) {
     if (path === '/' || path === '/index.html') {
       if (req.method!=='GET'&&req.method!=='HEAD') {res.writeHead(405).end();return;}
       try {
-        const html = readFileSync(htmlPath,'utf8').replace(/<\/body>/i,'<script src="/admin-panel.js" defer></script><script src="/z5-panel.js" defer></script><script src="/z5-economy-panel.js" defer></script><script src="/z5-matchhub.js" defer></script><script src="/z5-ingame.js" defer></script><script src="/z5-expansion.js" defer></script><script src="/z5-player-guide.js" defer></script><script src="/a-curator.js" defer></script><script src="/a-control-center.js" defer></script></body>');
+        const html = readFileSync(htmlPath,'utf8').replace(/<\/body>/i,'<script src="/admin-panel.js" defer></script><script src="/z5-panel.js" defer></script><script src="/z5-economy-panel.js" defer></script><script src="/z5-matchhub.js" defer></script><script src="/z5-ingame.js" defer></script><script src="/z5-expansion.js" defer></script><script src="/z5-player-guide.js" defer></script><script src="/a-curator.js" defer></script><script src="/a-control-center.js" defer></script><script src="/b2-safe-play.js" defer></script></body>');
         res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache'});
         res.end(req.method==='HEAD'?undefined:html);
       } catch {res.writeHead(404).end('Put index.html beside the server folder.');}
@@ -744,6 +761,7 @@ export function createRecoilServer(options = {}) {
       if (!target.joins || !isFriend(c.id,target.id) || !room) throw fail(409,'That friend’s match is unavailable.');
       if (c.room===target.id) return;
       if (room.members.size>=8) throw fail(409,'This match is full.');
+      if([...room.members].some(id=>safePlay.blocked(c.id,id)))throw fail(409,'That friend’s match is unavailable.');
       leave(c);
       room.members.add(c.id);c.room=target.id;
       send(c,{type:'joined',host:target.id,name:target.name,label:room.label});
@@ -756,7 +774,7 @@ export function createRecoilServer(options = {}) {
       if (overdriveData.muted(c.id,sqlTime())) throw fail(403,'Your chat is muted.');
       if (!allowed('chat:'+c.id,12,10000)) throw fail(429,'You are sending messages too quickly.');
       const message={from:current.name,body:cleanChat(data.body),sent:sqlTime()};
-      for (const id of room.members) send(clients.get(id),{type:'room-chat',message});
+      for (const id of room.members) if(!safePlay.blocked(c.id,id)&&!safePlay.muted(id,c.id))send(clients.get(id),{type:'room-chat',message});
       return;
     }
     if (data.type!=='relay' || !data.packet || typeof data.packet!=='object') return;
