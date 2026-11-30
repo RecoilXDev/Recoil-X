@@ -261,12 +261,12 @@ export function createRecoilServer(options = {}) {
 
   const profile = user => ({ id:user.id, name:user.name, admin:!!user.admin, joins:!!user.joins });
   const isFriend = (a,b) => !safePlay.blocked(a,b)&&!!findFriend.get(...roomPair(a,b))?.accepted;
-  // Only accounts independently verified by the operator as eligible adults enter the initial beta.
-  const voiceApproved=new Set((options.voiceApproved??String(process.env.RX_VOICE_APPROVED_ADULTS||'').split(',')).map(canonical).filter(Boolean));
-  const voiceEligible=u=>voiceApproved.has(u.handle)&&clients.get(u.id)?.tokenHash===u.token_hash&&!overdriveData.muted(u.id,sqlTime());
+  // All signed-in accounts may opt into private friend voice; server-wide emergency off switch.
+  const voiceEnabled=options.voiceEnabled??(process.env.RX_VOICE_ENABLED!=='0');
+  const voiceEligible=u=>voiceEnabled&&clients.get(u.id)?.tokenHash===u.token_hash&&!overdriveData.muted(u.id,sqlTime());
   function voiceGroup(id,channel){if(!clients.has(id))return null;if(channel==='party'){const p=expansion.partyFor(id);return p&&p.members.length>1?'party:'+p.id:null;}return overdrive.voiceGroup(id,channel);}
-  const voice=createVoiceRelay({authenticate,eligible:voiceEligible,group:voiceGroup,canHear:(a,b)=>!safePlay.blocked(a,b)&&!safePlay.muted(b,a),WebSocket,originOk,allowed});
-  function safetyView(u){return {...safePlay.view(u),voice:{available:voiceEligible(u),channels:['party','duel','team'],reason:voiceEligible(u)?'Join an eligible private channel.':'Voice beta requires independently verified adult account approval and an active game connection.'}};}
+  const voice=createVoiceRelay({authenticate,eligible:voiceEligible,group:voiceGroup,canHear:(a,b)=>isFriend(a,b)&&!safePlay.muted(b,a),WebSocket,originOk,allowed});
+  function safetyView(u){return {...safePlay.view(u),voice:{available:voiceEligible(u),channels:['party','duel','team'],reason:voiceEligible(u)?'Join a private channel with accepted friends; each participant must enable voice.':'Voice requires an active game connection and must not be disabled by the server or moderation.'}};}
   function contact(user, name) {
     const row = byName.get(canonical(name));
     if (!row || row.id === user.id || overdriveData.banned(row.id,sqlTime())) throw fail(404, 'Player is unavailable.');
