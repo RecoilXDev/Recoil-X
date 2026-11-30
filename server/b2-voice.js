@@ -7,14 +7,14 @@
  function setState(v){state=v;stateEvent();}
  const label=document.createElement('button');label.type='button';label.textContent='🎙 Hold to talk';label.hidden=true;label.setAttribute('aria-label','Hold to talk');label.style.cssText='position:fixed;right:12px;bottom:100px;z-index:2147483100;border:1px solid #b3edff;background:linear-gradient(#438abc,#154363);color:white;border-radius:12px;padding:10px;touch-action:none';document.body.append(label);
  function talking(v){pressed=v;label.setAttribute('aria-pressed',String(v));}
- label.addEventListener('pointerdown',e=>{e.preventDefault();label.setPointerCapture?.(e.pointerId);talking(true);});for(const name of ['pointerup','pointercancel','lostpointercapture'])label.addEventListener(name,()=>talking(false));
+ label.addEventListener('pointerdown',e=>{e.preventDefault();if(prefs().mode==='open'){stop();return;}label.setPointerCapture?.(e.pointerId);talking(true);});for(const name of ['pointerup','pointercancel','lostpointercapture'])label.addEventListener(name,()=>talking(false));
  window.addEventListener('keydown',e=>{if(ready&&e.code==='KeyV'&&!e.repeat&&!/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName||'')&&!e.target?.isContentEditable)talking(true);});window.addEventListener('keyup',e=>{if(e.code==='KeyV')talking(false);});
  window.addEventListener('blur',()=>talking(false));document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});window.addEventListener('pagehide',()=>stop());
  function stop(){generation++;ready=false;talking(false);label.hidden=true;if(socket){const s=socket;socket=null;s.close();}if(processor){processor.onaudioprocess=null;processor.disconnect();}source?.disconnect();silent?.disconnect();stream?.getTracks().forEach(t=>t.stop());for(const p of speakers.values())try{p.gain.disconnect();}catch{}speakers.clear();if(ctx)ctx.close().catch(()=>{});ctx=stream=source=processor=silent=null;setState('off');}
  const key=name=>'player:'+String(name).trim().toLowerCase();
  function prefs(){return readPrefs?.()||{};}
  function volume(name){const p=prefs();return p.all||muted.has(key(name))?0:Math.max(0,Math.min(1,(Number(p.volume??75)/100)*(Number(p.individual?.[key(name)]??100)/100)));}
- function refresh(){for(const [name,p] of speakers)p.gain.gain.value=volume(name);label.hidden=!ready||prefs().mode==='open';}
+ function refresh(){for(const [name,p] of speakers)p.gain.gain.value=volume(name);label.hidden=!ready;label.textContent=prefs().mode==='open'?'🎙 Mic on · stop':'🎙 Hold to talk';}
  function setMuted(name,value){if(value)muted.add(key(name));else muted.delete(key(name));refresh();}
  function syncMuted(rows){muted.clear();for(const row of rows||[])if(row.kind==='mute'||row.kind==='block')muted.add(key(row.name));refresh();}
  function receive(msg){if(!ready||!ctx||msg.type!=='audio'||typeof msg.from!=='string'||typeof msg.pcm!=='string'||msg.pcm.length!==2136||volume(msg.from)===0)return;
@@ -35,7 +35,7 @@
    if(!ctx||ws.readyState!==1)throw Error('Voice connection ended.');
    source=ctx.createMediaStreamSource(media);processor=ctx.createScriptProcessor(2048,1,1);silent=ctx.createGain();silent.gain.value=0;source.connect(processor);processor.connect(silent);silent.connect(ctx.destination);
    let frame=new Int16Array(800),at=0,acc=0,n=0,phase=0;const rate=ctx.sampleRate;
-   processor.onaudioprocess=e=>{if(!ready||socket!==ws||ws.readyState!==1)return;const p=prefs();if(p.mode!=='open'&&!pressed){at=0;acc=n=phase=0;return;}const input=e.inputBuffer.getChannelData(0);for(const value of input){acc+=value;n++;phase+=16000;if(phase<rate)continue;phase-=rate;const v=Math.max(-1,Math.min(1,(acc/n)*(Number(p.mic??80)/100)));acc=n=0;frame[at++]=Math.round(v*(v<0?32768:32767));if(at===800){if(ws.bufferedAmount<6400)ws.send(frame.buffer);frame=new Int16Array(800);at=0;}}};
+   processor.onaudioprocess=e=>{if(!ready||socket!==ws||ws.readyState!==1)return;if(sessionStorage.getItem('rx5-token')!==token){stop();return;}const p=prefs();if(p.mode!=='open'&&!pressed){at=0;acc=n=phase=0;return;}const input=e.inputBuffer.getChannelData(0);for(const value of input){acc+=value;n++;phase+=16000;if(phase<rate)continue;phase-=rate;const v=Math.max(-1,Math.min(1,(acc/n)*(Number(p.mic??80)/100)));acc=n=0;frame[at++]=Math.round(v*(v<0?32768:32767));if(at===800){if(ws.bufferedAmount<6400)ws.send(frame.buffer);frame=new Int16Array(800);at=0;}}};
    ready=true;setState('on');refresh();
   }catch(e){if(g===generation){stop();throw e;}}
  }
