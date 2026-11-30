@@ -9,7 +9,7 @@ import {evolutionForXp,evolutionBonuses} from './z5-weapon-evolution.mjs';
 const digest=x=>createHash('sha256').update(x).digest();
 const codePattern=/^[a-f0-9]{64}$/;
 const maxXp=100000000;
-export function createZ5Expansion({db,fail,allowed,clients,isFriend,contact,overdrive,byId,byName,
+export function createZ5Expansion({db,fail,allowed,clients,isFriend,blocked=()=>false,contact,overdrive,byId,byName,
   canonical,passwordHash,send,cutConnection,clock=Date.now}){
   db.exec(`
     CREATE TABLE IF NOT EXISTS rx5_evo_xp(
@@ -23,7 +23,7 @@ export function createZ5Expansion({db,fail,allowed,clients,isFriend,contact,over
       id INTEGER PRIMARY KEY,player INTEGER NOT NULL REFERENCES users(id),at INTEGER NOT NULL,kind TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS rx5_input_evidence_player ON rx5_input_evidence(player,id DESC);
   `);
-  const parties=createFriendParties({clock});
+  const parties=createFriendParties({clock,blocked});
   const audit=createAntiCheat({maxSpeed:110,now:clock});
   const cameras=createKillcam({maxFrames:120});
   const streams=createBroadcastSpectating({delayMs:10000,maxViewers:20,now:clock});
@@ -216,5 +216,5 @@ export function createZ5Expansion({db,fail,allowed,clients,isFriend,contact,over
     cutConnection(clients.get(user.id),'Password recovered. Sign in again.');
     return {ok:true,message:'Password updated. Sign in with your new password.'};
   }
-  return {get,post,reset,onStart,onInput,onRejectedInput,onFrame,onEnd,loadEvolutionLevels};
+  return {get,post,reset,onBlock:parties.onBlock,onStart,onInput,onRejectedInput,onFrame,onEnd,loadEvolutionLevels};
 }
