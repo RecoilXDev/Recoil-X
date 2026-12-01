@@ -10,8 +10,9 @@ const {chromium}=require(process.env.RX_PLAYWRIGHT_MODULE||'playwright-core');
 const game=await localGame(4), [a,b,c,admin]=game.accounts;
 const key=new X509Certificate(game.cert).publicKey.export({format:'der',type:'spki'});
 const pin=createHash('sha256').update(key).digest('base64');
-let browser;
+const browsers=[];
 async function player(account) {
+  const browser=await chromium.launch(launchOptions);browsers.push(browser);
   const context=await browser.newContext({serviceWorkers:'block',viewport:{width:960,height:620}});
   const page=await context.newPage();page.setDefaultTimeout(30000);page.setDefaultNavigationTimeout(60000);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -46,12 +47,26 @@ async function player(account) {
   await page.locator('#z1SettingsMenu [data-b2-safety]').click();
   const ui=page.locator('#rxB2Safety');
   await ui.getByRole('button',{name:'Enable voice',exact:true}).waitFor();
-  return {context,page,ui,errors,enable:()=>ui.getByRole('button',{name:'Enable voice',exact:true}).click()};
+  const enable=async()=>{
+    await page.bringToFront();
+    await ui.getByRole('button',{name:'Enable voice',exact:true}).click();
+  };
+  async function startVoice(){
+    await enable();
+    try{await page.waitForFunction(()=>RXB2Voice.state!=='connecting',null,{timeout:15000});}
+    finally{
+      const details=await page.evaluate(()=>({state:RXB2Voice.state,visibility:document.visibilityState,
+        focused:document.hasFocus(),requests:audioProbe.requests,tracks:audioProbe.tracks.map(t=>t.readyState),
+        status:document.querySelector('#rxB2Safety [role=status]')?.textContent}));
+      assert.equal(details.state,'on',JSON.stringify(details));
+    }
+  }
+  return {context,page,ui,errors,enable,startVoice};
 }
+const launchOptions={executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,
+  args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader',
+    '--use-fake-device-for-media-stream','--ignore-certificate-errors-spki-list='+pin]};
 try {
-  browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,
-    args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader',
-      '--use-fake-device-for-media-stream','--ignore-certificate-errors-spki-list='+pin]});
   await game.friends(a,b);await game.friends(a,c);await game.friends(b,c);await game.party(a,b);
   await game.api(a,'z5/party',{action:'invite',name:c.name});await game.api(c,'z5/party',{action:'accept'});
   await game.live(c);
@@ -65,8 +80,8 @@ try {
   await bob.ui.getByText('Microphone access denied',{exact:true}).waitFor();
   assert.equal(await bob.page.evaluate(()=>RXB2Voice.state),'off');
   for(const p of [alice,bob])await p.context.grantPermissions(['microphone'],{origin:game.origin});
-  await bob.enable();await bob.page.waitForFunction(()=>RXB2Voice.state==='on');
-  await alice.enable();await alice.page.waitForFunction(()=>RXB2Voice.state==='on');
+  await bob.startVoice();
+  await alice.startVoice();
   assert.equal(await alice.page.evaluate(()=>audioProbe.tracks.at(-1).enabled),false);
   await delay(200);assert.equal(await bob.page.evaluate(()=>audioProbe.buffers),0);
   await alice.ui.getByRole('button',{name:'Close',exact:true}).click();
@@ -124,7 +139,7 @@ try {
   }
   console.log('PASS Safety Center and privacy guidance in five languages');
   // Switch through the same authenticated account event used by Career & Clans.
-  await alice.enable();await alice.page.waitForFunction(()=>RXB2Voice.state==='on');
+  await alice.startVoice();
   await alice.page.evaluate(account=>{
     sessionStorage.setItem('rx5-token',account.token);
     window.dispatchEvent(new CustomEvent('rx5-auth-changed',{detail:{
@@ -146,6 +161,6 @@ try {
   assert.deepEqual([...alice.errors,...bob.errors],[]);
   console.log('PASS account switch, administrator report review and microphone-free device fallback');
 } finally {
-  await browser?.close();
+  await Promise.all(browsers.map(browser=>browser.close()));
   await game.close();
 }
