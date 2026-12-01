@@ -234,7 +234,7 @@ export function overdriveStore(db, fail) {
       if(!report)throw fail(404,'Open report not found.');
       return transaction(()=>{
         prepare('UPDATE rx2_reports SET resolved_at=?,resolved_by=? WHERE id=?').run(now,user.id,body.reportId);
-        audit.run(user.id,report.target,action,reason||'Reviewed report',null,now);
+        audit.run(user.id,report.target,action,'#'+body.reportId+' '+(reason||'Reviewed report'),null,now);
         return {ok:true};
       });
     }
@@ -271,8 +271,11 @@ export function overdriveStore(db, fail) {
       actions:prepare(`SELECT a.id,actor.name AS actor,t.name AS target,a.action,a.reason,a.until,a.created
         FROM rx2_audit a JOIN users actor ON actor.id=a.actor JOIN users t ON t.id=a.target ORDER BY a.id DESC LIMIT 50`).all(),
       reports:prepare(`SELECT r.id,p.name AS reporter,t.name AS target,r.reason,r.created,r.resolved_at,
+        CASE WHEN r.reason LIKE 'Threats:%' OR r.reason LIKE 'Inappropriate contact:%' THEN 1 ELSE 0 END AS urgent,
         c.match AS matchId,c.at FROM rx2_reports r JOIN users p ON p.id=r.reporter
-        JOIN users t ON t.id=r.target LEFT JOIN rx3_report_context c ON c.report=r.id ORDER BY r.id DESC LIMIT 50`).all()
+        JOIN users t ON t.id=r.target LEFT JOIN rx3_report_context c ON c.report=r.id
+        ORDER BY r.resolved_at IS NOT NULL, CASE WHEN r.resolved_at IS NULL THEN urgent END DESC,
+          CASE WHEN r.resolved_at IS NULL THEN r.id END, r.id DESC LIMIT 50`).all()
         .map(row=>row.matchId?{...row,timeline:(matchResult(row.matchId)?.timeline||[])
           .filter(e=>Math.abs(e.at-row.at)<=12000).slice(-12)}:row)
     };

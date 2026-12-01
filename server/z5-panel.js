@@ -37,7 +37,7 @@ const paths={create:'z5/clan/create',invite:'z5/clan/invite',kick:'z5/clan/kick'
 el('rx5-body').addEventListener('click',e=>{const button=e.target.closest('button[data-action]');if(!button)return;const a=button.dataset.action;run(async()=>{if(a==='checkin'){const d=await post('z5/checkin');await render();alert(d.claimed?'Earned '+d.earned+' Z.5 points':d.reason)}
 else if(a==='leave'){if(!confirm('Leave or disband your clan?'))return;await post('z5/clan/leave');await render();alert('Clan updated.')}
 else if(a==='accept'){await post('z5/clan/accept',{slug:button.dataset.slug});await render();alert('Joined clan.')}
-else if(a==='logout'){try{await post('logout')}catch{}token='';user=null;sessionStorage.removeItem('rx5-token');window.dispatchEvent(new CustomEvent('rx5-auth-changed',{detail:{source:'career',token:'',user:null}}));login();}
+else if(a==='logout'){window.RXB2Voice?.stop();try{await post('logout')}catch{}token='';user=null;sessionStorage.removeItem('rx5-token');window.dispatchEvent(new CustomEvent('rx5-auth-changed',{detail:{source:'career',token:'',user:null}}));login();}
 else if(a==='matchhub'){if(!window.RXZ5MatchHub)throw Error('Match Hub is unavailable.');await window.RXZ5MatchHub.open();}
 else if(a==='economy'){if(!window.RXZ5Economy)throw Error('Economy panel is unavailable.');await window.RXZ5Economy.open();}
 else if(a==='ping'){const t=performance.now();await api('z5/ping');el('rx5-ping-result').textContent=' HTTP round trip '+Math.round(performance.now()-t)+' ms';}

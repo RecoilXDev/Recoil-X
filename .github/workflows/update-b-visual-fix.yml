@@ -23,3 +23,5 @@ jobs:
         run: node --test --test-timeout=60000 tests/*.test.mjs tests/*.test.cjs
       - run: npm install --prefix "$RUNNER_TEMP/rx-browser" --no-audit --no-fund --ignore-scripts playwright-core@1.55.0
       - run: RX_PLAYWRIGHT_MODULE="$RUNNER_TEMP/rx-browser/node_modules/playwright-core" CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/update-b-browser-smoke.mjs
+      - name: Verify two-browser private voice with synthetic microphones
+        run: RX_PLAYWRIGHT_MODULE="$RUNNER_TEMP/rx-browser/node_modules/playwright-core" CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/update-b2-browser-smoke.mjs

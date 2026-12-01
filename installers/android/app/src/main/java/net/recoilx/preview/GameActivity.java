@@ -40,7 +40,7 @@ public final class GameActivity extends Activity {
    systemPrompt = true;
    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MICROPHONE);
   } else {
-   micDialog = new AlertDialog.Builder(this).setMessage("Allow RECOIL X to use your microphone for this voice session?")
+   micDialog = new AlertDialog.Builder(this).setMessage(R.string.voice_mic_question)
     .setNegativeButton(android.R.string.cancel,(d,w)->finishMic(false))
     .setPositiveButton(android.R.string.ok,(d,w)->finishMic(true)).setOnCancelListener(d->finishMic(false)).show();
   }

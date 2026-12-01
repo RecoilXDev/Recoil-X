@@ -1,43 +1,221 @@
-// Opt-in voice beta; mono 16 kHz PCM over dedicated authenticated TLS WebSocket.
-(()=>{'use strict';
- if(window.RXB2Voice)return;
- let socket=null,ctx=null,stream=null,source=null,processor=null,silent=null,ready=false,pressed=false,generation=0,readPrefs=null;
- const speakers=new Map(),muted=new Set();let state='off';
- const stateEvent=()=>window.dispatchEvent(new Event('rx-b2-voice-state'));
- function setState(v){state=v;stateEvent();}
- const label=document.createElement('button');label.type='button';label.textContent='🎙 Hold to talk';label.hidden=true;label.setAttribute('aria-label','Hold to talk');label.style.cssText='position:fixed;right:12px;bottom:100px;z-index:2147483100;border:1px solid #b3edff;background:linear-gradient(#438abc,#154363);color:white;border-radius:12px;padding:10px;touch-action:none';document.body.append(label);
- function talking(v){pressed=v;label.setAttribute('aria-pressed',String(v));}
- label.addEventListener('pointerdown',e=>{e.preventDefault();if(prefs().mode==='open'){stop();return;}label.setPointerCapture?.(e.pointerId);talking(true);});for(const name of ['pointerup','pointercancel','lostpointercapture'])label.addEventListener(name,()=>talking(false));
- window.addEventListener('keydown',e=>{if(ready&&e.code==='KeyV'&&!e.repeat&&!/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName||'')&&!e.target?.isContentEditable)talking(true);});window.addEventListener('keyup',e=>{if(e.code==='KeyV')talking(false);});
- window.addEventListener('blur',()=>talking(false));document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});window.addEventListener('pagehide',()=>stop());
- function stop(){generation++;ready=false;talking(false);label.hidden=true;if(socket){const s=socket;socket=null;s.close();}if(processor){processor.onaudioprocess=null;processor.disconnect();}source?.disconnect();silent?.disconnect();stream?.getTracks().forEach(t=>t.stop());for(const p of speakers.values())try{p.gain.disconnect();}catch{}speakers.clear();if(ctx)ctx.close().catch(()=>{});ctx=stream=source=processor=silent=null;setState('off');}
- const key=name=>'player:'+String(name).trim().toLowerCase();
- function prefs(){return readPrefs?.()||{};}
- function volume(name){const p=prefs();return p.all||muted.has(key(name))?0:Math.max(0,Math.min(1,(Number(p.volume??75)/100)*(Number(p.individual?.[key(name)]??100)/100)));}
- function refresh(){for(const [name,p] of speakers)p.gain.gain.value=volume(name);label.hidden=!ready;label.textContent=prefs().mode==='open'?'🎙 Mic on · stop':'🎙 Hold to talk';}
- function setMuted(name,value){if(value)muted.add(key(name));else muted.delete(key(name));refresh();}
- function syncMuted(rows){muted.clear();for(const row of rows||[])if(row.kind==='mute'||row.kind==='block')muted.add(key(row.name));refresh();}
- function receive(msg){if(!ready||!ctx||msg.type!=='audio'||typeof msg.from!=='string'||typeof msg.pcm!=='string'||msg.pcm.length!==2136||volume(msg.from)===0)return;
-  let p=speakers.get(msg.from);if(!p){if(speakers.size>=10)return;const gain=ctx.createGain();gain.connect(ctx.destination);p={gain,next:0};speakers.set(msg.from,p);}p.gain.gain.value=volume(msg.from);
-  const raw=atob(msg.pcm);if(raw.length!==1600)return;const b=ctx.createBuffer(1,800,16000),f=b.getChannelData(0);for(let i=0;i<800;i++){const n=raw.charCodeAt(i*2)|(raw.charCodeAt(i*2+1)<<8);f[i]=(n>=32768?n-65536:n)/32768;}if(p.next>ctx.currentTime+.25)return;
-  const node=ctx.createBufferSource();node.buffer=b;node.connect(p.gain);p.next=Math.max(ctx.currentTime+.045,p.next);node.start(p.next);p.next+=.05;node.onended=()=>node.disconnect();
- }
- async function start(channel,getPrefs){stop();const g=generation;readPrefs=getPrefs;setState('connecting');
-  try{
-   const token=sessionStorage.getItem('rx5-token');if(!token)throw Error('Sign in first.');
-   const C=window.AudioContext||window.webkitAudioContext;if(!C||!navigator.mediaDevices?.getUserMedia||!window.isSecureContext)throw Error('This device does not support voice chat.');
-   ctx=new C();await ctx.resume();if(g!==generation)return;
-   const url=new URL('/rx-voice',location.href);url.protocol=location.protocol==='https:'?'wss:':'ws:';const ws=new WebSocket(url);socket=ws;
-   await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Voice connection timed out.')),5000);ws.onopen=()=>ws.send(JSON.stringify({type:'join',channel,token}));ws.onerror=()=>{clearTimeout(timer);reject(Error('Voice connection failed.'));};ws.onclose=()=>{clearTimeout(timer);reject(Error('Voice unavailable for this account or room.'));};ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==='ready'){clearTimeout(timer);resolve();}else if(m.type==='error'){clearTimeout(timer);reject(Error(m.message));}}catch{}};});
-   if(g!==generation)return;
-   ws.onclose=()=>{if(socket===ws)stop();};ws.onerror=()=>{if(socket===ws)stop();};ws.onmessage=e=>{try{receive(JSON.parse(e.data));}catch{}};
-   const media=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:false},video:false});if(g!==generation){media.getTracks().forEach(t=>t.stop());return;}stream=media;
-   if(!ctx||ws.readyState!==1)throw Error('Voice connection ended.');
-   source=ctx.createMediaStreamSource(media);processor=ctx.createScriptProcessor(2048,1,1);silent=ctx.createGain();silent.gain.value=0;source.connect(processor);processor.connect(silent);silent.connect(ctx.destination);
-   let frame=new Int16Array(800),at=0,acc=0,n=0,phase=0;const rate=ctx.sampleRate;
-   processor.onaudioprocess=e=>{if(!ready||socket!==ws||ws.readyState!==1)return;if(sessionStorage.getItem('rx5-token')!==token){stop();return;}const p=prefs();if(p.mode!=='open'&&!pressed){at=0;acc=n=phase=0;return;}const input=e.inputBuffer.getChannelData(0);for(const value of input){acc+=value;n++;phase+=16000;if(phase<rate)continue;phase-=rate;const v=Math.max(-1,Math.min(1,(acc/n)*(Number(p.mic??80)/100)));acc=n=0;frame[at++]=Math.round(v*(v<0?32768:32767));if(at===800){if(ws.bufferedAmount<6400)ws.send(frame.buffer);frame=new Int16Array(800);at=0;}}};
-   ready=true;setState('on');refresh();
-  }catch(e){if(g===generation){stop();throw e;}}
- }
- window.RXB2Voice={start,stop,refresh,setMuted,syncMuted,get state(){return state;}};
+// Microphone ownership and playback are scoped to one explicitly enabled session.
+(() => {
+  'use strict';
+  if (window.RXB2Voice) return;
+  let session = null;
+  const moduleUrl = new URL('b2-voice-pcm.js', document.currentScript?.src || location.href).href;
+  const muted = new Set();
+  const key = name => 'player:' + String(name).trim().toLowerCase();
+  const token = () => window.RXB2Session?.token() ?? sessionStorage.getItem('rx5-token');
+  const notify = () => window.dispatchEvent(new Event('rx-b2-voice-state'));
+  const supported = () => !!(window.isSecureContext && (window.AudioContext || window.webkitAudioContext) &&
+    typeof navigator.mediaDevices?.getUserMedia === 'function' && window.WebSocket);
+  const labels = {
+    en:['Hold to talk (V)','Talking','Mic on · stop','Microphone access denied','Voice connection unavailable','Microphone unavailable'],
+    ar:['اضغط للتحدث (V)','جارٍ التحدث','الميكروفون نشط · إيقاف','لم يُمنح إذن الميكروفون','الاتصال الصوتي غير متاح','الميكروفون غير متاح'],
+    es:['Mantén pulsado para hablar (V)','Hablando','Micrófono activo · detener','Permiso de micrófono denegado','Conexión de voz no disponible','Micrófono no disponible'],
+    fr:['Maintenir pour parler (V)','En train de parler','Micro actif · arrêter','Accès au micro refusé','Connexion vocale indisponible','Micro indisponible'],
+    tr:['Konuşmak için basılı tut (V)','Konuşuyorsun','Mikrofon açık · durdur','Mikrofon izni verilmedi','Ses bağlantısı kullanılamıyor','Mikrofon kullanılamıyor']
+  };
+  const text = i => (labels[document.documentElement.lang] || labels.en)[i];
+  const label = document.createElement('button');
+  label.type = 'button';
+  label.id = 'rxB2Microphone';
+  label.hidden = true;
+  label.style.cssText = 'position:fixed;inset-inline-end:12px;bottom:100px;z-index:2147483100;border:1px solid var(--b-menu-edge,#b3edff);background:var(--b-button,#154363);color:white;border-radius:12px;min-height:44px;padding:10px;touch-action:none';
+  document.body.append(label);
+
+  function volume(name) {
+    const p = session.prefs();
+    return p.all || muted.has(key(name)) ? 0 :
+      Math.max(0, Math.min(1, Number(p.volume ?? 75) * Number(p.individual?.[key(name)] ?? 100) / 10000));
+  }
+  function refresh() {
+    const s = session;
+    label.hidden = !s?.ready;
+    if (!s?.ready) return;
+    const prefs = s.prefs(), open = prefs.mode === 'open';
+    const enabled = open || s.pressed, gain = Number(prefs.mic ?? 80) / 100;
+    if (s.transmitting !== enabled || s.gain !== gain) {
+      if (s.transmitting !== enabled) { s.epoch++; s.encoder?.reset(); }
+      s.transmitting = enabled;
+      s.gain = gain;
+      for (const track of s.media.getAudioTracks()) track.enabled = enabled;
+      s.processor.port?.postMessage({enabled, gain, epoch:s.epoch});
+    }
+    const description = text(open ? 2 : enabled ? 1 : 0);
+    label.textContent = '🎙 ' + description;
+    label.setAttribute('aria-label', description);
+    label.setAttribute('aria-pressed', String(enabled));
+    for (const [name, speaker] of s.speakers) speaker.gain.gain.value=volume(name);
+  }
+  function press(value) {
+    if (!session?.ready || session.pressed === value) return;
+    session.pressed = value;
+    refresh();
+  }
+  label.addEventListener('pointerdown', e => {
+    if (session?.prefs().mode !== 'open') {
+      e.preventDefault();
+      label.setPointerCapture?.(e.pointerId);
+      press(true);
+    }
+  });
+  label.addEventListener('click', () => { if (session?.prefs().mode === 'open') stop(); });
+  for (const name of ['pointerup','pointercancel','lostpointercapture']) label.addEventListener(name, () => press(false));
+  function talkKey(e) {
+    return e.code === 'KeyV' || e.target === label && ['Enter','Space'].includes(e.code);
+  }
+  window.addEventListener('keydown', e => {
+    if (!session?.ready || session.prefs().mode === 'open' || !talkKey(e) ||
+        /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || e.target?.isContentEditable) return;
+    e.preventDefault(); e.stopImmediatePropagation(); press(true);
+  }, true);
+  window.addEventListener('keyup', e => { if (talkKey(e)) press(false); }, true);
+  window.addEventListener('blur', () => press(false));
+  window.addEventListener('pagehide', () => stop());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+  window.addEventListener('rx5-auth-changed', () => {
+    if (session && session.token !== token()) stop();
+  });
+
+  function stop() {
+    const s = session;
+    if (!s) return;
+    session = null;
+    label.hidden = true;
+    s.ws?.close();
+    s.media?.getTracks().forEach(track => track.stop());
+    if (s.processor?.port) s.processor.port.close();
+    else if (s.processor) s.processor.onaudioprocess = null;
+    s.source?.disconnect(); s.processor?.disconnect(); s.silent?.disconnect();
+    for (const speaker of s.speakers.values()) speaker.gain.disconnect();
+    s.ctx?.close().catch(() => {});
+    notify();
+  }
+  function current(s) {
+    if (session !== s) return false;
+    if (document.hidden || token() !== s.token) { stop(); return false; }
+    return true;
+  }
+  function receive(s, msg) {
+    if (!s.ready || !current(s) || msg.type !== 'audio' || typeof msg.from !== 'string' ||
+        typeof msg.pcm !== 'string' || msg.pcm.length !== 2136 || volume(msg.from) === 0) return;
+    const ctx = s.ctx;
+    let p = s.speakers.get(msg.from);
+    if (!p) {
+      if (s.speakers.size >= 10) {
+        for (const [name, prior] of s.speakers) {
+          if (prior.next < ctx.currentTime - 1) { prior.gain.disconnect(); s.speakers.delete(name); }
+        }
+      }
+      if (s.speakers.size >= 10) return;
+      const gain = ctx.createGain(); gain.connect(ctx.destination);
+      p = {gain, next:0}; s.speakers.set(msg.from, p);
+    }
+    if (p.next > ctx.currentTime + .25) return;
+    const raw = atob(msg.pcm);
+    if (raw.length !== 1600) return;
+    p.gain.gain.value=volume(msg.from);
+    const b = ctx.createBuffer(1,800,16000), f = b.getChannelData(0);
+    for (let i=0; i<f.length; i++) {
+      const pcm = raw.charCodeAt(i*2) | raw.charCodeAt(i*2+1) << 8;
+      f[i] = (pcm >= 32768 ? pcm-65536 : pcm) / 32768;
+    }
+    const node = ctx.createBufferSource();
+    node.buffer = b; node.connect(p.gain);
+    p.next = Math.max(ctx.currentTime + .045, p.next);
+    node.start(p.next); p.next += b.duration;
+    node.onended = () => node.disconnect();
+  }
+  function connect(s, channel) {
+    const url = new URL('/rx-voice', window.RXB2Session?.origin || location.origin);
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = s.ws = new WebSocket(url);
+    return new Promise((resolve,reject) => {
+      const denied = () => { clearTimeout(timer); reject(Error(text(4))); };
+      const timer = setTimeout(denied, 5000);
+      ws.onopen = () => { if (current(s)) ws.send(JSON.stringify({type:'join', channel, token:s.token})); };
+      ws.onerror = ws.onclose = denied;
+      ws.onmessage = e => {
+        let msg;
+        try { msg = JSON.parse(e.data); } catch { denied(); return; }
+        if (msg.type !== 'ready' || msg.channel !== channel) { denied(); return; }
+        clearTimeout(timer);
+        ws.onerror = ws.onclose = () => { if (session === s) stop(); };
+        ws.onmessage = e => { try { receive(s, JSON.parse(e.data)); } catch {} };
+        resolve();
+      };
+    });
+  }
+  function sendFrame(s, frame, epoch) {
+    if (current(s) && s.ready && s.transmitting && epoch === s.epoch &&
+        s.ws.readyState === WebSocket.OPEN && s.ws.bufferedAmount < 6400) s.ws.send(frame);
+  }
+  async function setupCapture(s) {
+    const ctx = s.ctx;
+    if (ctx.audioWorklet && window.AudioWorkletNode) {
+      try {
+        await ctx.audioWorklet.addModule(moduleUrl);
+        if (!current(s)) return;
+        s.processor = new AudioWorkletNode(ctx,'rx-voice-capture');
+        s.processor.port.onmessage = ({data}) => sendFrame(s,data.buffer,data.epoch);
+        s.processor.onprocessorerror = () => { if (session === s) stop(); };
+      } catch { /* Older WebViews can still use ScriptProcessor. */ }
+    }
+    if (!current(s)) return;
+    if (!s.processor) {
+      const {createVoiceEncoder} = await import(moduleUrl);
+      if (!current(s)) return;
+      s.encoder = createVoiceEncoder(ctx.sampleRate, frame => sendFrame(s,frame,s.epoch));
+      s.processor = ctx.createScriptProcessor(2048,1,1);
+      s.processor.onaudioprocess = e => {
+        if (s.transmitting && current(s)) s.encoder.write(e.inputBuffer.getChannelData(0), s.gain);
+      };
+    }
+    s.source = ctx.createMediaStreamSource(s.media); s.silent = ctx.createGain();
+    s.silent.gain.value = 0; s.source.connect(s.processor); s.processor.connect(s.silent); s.silent.connect(ctx.destination);
+  }
+  async function start(channel, prefs) {
+    stop();
+    const s = session = {token:token(), prefs, speakers:new Map(), ready:false, pressed:false, epoch:0};
+    notify();
+    try {
+      if (!s.token || !supported() || document.hidden) throw Error(text(4));
+      s.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      await s.ctx.resume();
+      if (!current(s)) return;
+      await connect(s, channel);
+      if (!current(s)) return;
+      const media = await navigator.mediaDevices.getUserMedia({
+        audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:false}, video:false
+      });
+      if (!current(s)) { media.getTracks().forEach(t => t.stop()); return; }
+      s.media = media;
+      for (const track of media.getAudioTracks()) {
+        track.enabled = false;
+        track.addEventListener('ended', () => { if (session === s) stop(); });
+      }
+      await setupCapture(s);
+      if (!current(s)) return;
+      s.ready = true; refresh(); notify();
+    } catch (error) {
+      if (session !== s) return;
+      stop();
+      if (error.name === 'NotAllowedError') throw Error(text(3));
+      if (['NotFoundError','NotReadableError'].includes(error.name)) throw Error(text(5));
+      throw Error(text(4));
+    }
+  }
+  function syncMuted(rows) {
+    muted.clear();
+    for (const row of rows || []) if (row.kind === 'mute' || row.kind === 'block') muted.add(key(row.name));
+    refresh();
+  }
+  function setMuted(name, value) {
+    if (value) muted.add(key(name)); else muted.delete(key(name));
+    refresh();
+  }
+  window.RXB2Voice = {start,stop,supported,refresh,setMuted,syncMuted,
+    get state(){ return session ? session.ready ? 'on' : 'connecting' : 'off'; }};
 })();
