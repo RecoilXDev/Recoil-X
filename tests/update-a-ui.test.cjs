@@ -17,6 +17,15 @@ test('game features open inline from their native screens and return to the same
  assert.equal(h.ui.querySelector('#z1Home [data-game-feature]'),null);
  assert.ok(h.ui.querySelector('#rx-a-home-pair #rx-a-season-tab'));
  const homeCurator=h.ui.querySelector('#rx-a-home-pair #rx-a-curator-tab');assert.ok(homeCurator);
+ const coastal=h.ui.querySelector('#bLobby [data-b-action="curator"]');
+ await coastal.onclick();
+ assert.equal(h.ui.getElementById('rx-a').parentElement.id,'bLobby');
+ assert.equal(h.ui.querySelector('.curator-library').hidden,false);
+ h.ui.getElementById('rx-curator-new').click();
+ assert.equal(h.ui.querySelector('.curator-editor').hidden,false);
+ h.ui.getElementById('rx-curator-back').click();
+ h.ui.getElementById('rx-curator-back').click();
+ assert.equal(coastal.getAttribute('aria-expanded'),'false');
  await homeCurator.onclick();assert.equal(h.ui.querySelector('.curator-library').hidden,false);assert.equal(h.ui.querySelector('.curator-editor').hidden,true);
  h.ui.getElementById('rx-curator-new').click();assert.equal(h.ui.querySelector('.curator-editor').hidden,false);
  h.ui.getElementById('rx-curator-back').click();assert.equal(h.ui.querySelector('.curator-library').hidden,false);
