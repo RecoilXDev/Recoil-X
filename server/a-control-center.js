@@ -65,7 +65,9 @@ function close(restoreFocus=true){
 function alive(id){return id===generation&&!root.hidden;}
 async function open(tab,button){
  if(launcher===button&&!root.hidden){close();return;}
- close(false);launcher=button;(button.closest('#rx-a-home-pair')||button).after(root);root.hidden=false;
+ close(false);launcher=button;const lobby=button.closest('#bLobby');
+ if(lobby)lobby.append(root);else (button.closest('#rx-a-home-pair')||button).after(root);
+ root.hidden=false;
  button.setAttribute('aria-expanded','true');
  const heading=root.querySelector('#rx-a-title');heading.textContent=button.textContent;heading.focus();
  for(let node=button.parentElement;visibility&&node;node=node.parentElement){
@@ -183,6 +185,11 @@ document.addEventListener('keydown',e=>{
 },true);
 window.addEventListener('rx5-auth-changed',()=>{if(!root.hidden)close(false);});
 // The dedicated home tab is revealed by the server clock, not the device clock.
+const coastalCurator=document.querySelector('#bLobby [data-b-action="curator"]');
+if(coastalCurator){
+ coastalCurator.setAttribute('aria-expanded','false');
+ coastalCurator.onclick=()=>open('curator',coastalCurator);
+}
 const seasonHost=document.querySelector('#z1Home .z1-home-shortcuts')||document.querySelector('#z1Home');
 if(seasonHost){
  const pair=document.createElement('div');pair.id='rx-a-home-pair';pair.className='season-pending';seasonHost.append(pair);
