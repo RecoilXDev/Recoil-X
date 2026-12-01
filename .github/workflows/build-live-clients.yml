@@ -5,12 +5,16 @@ on:
     paths:
       - 'installers/**'
       - '.github/workflows/build-live-clients.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'installers/**'
+      - '.github/workflows/build-live-clients.yml'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   windows:
-    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -47,7 +51,6 @@ jobs:
           path: dist/*.exe
           if-no-files-found: error
   android:
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -85,31 +88,3 @@ jobs:
           name: RECOIL-X-Android-APK
           path: installers/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-
-  publish-android-hotfix:
-    if: github.ref == 'refs/heads/main'
-    needs: android
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: RECOIL-X-Android-APK
-          path: android-release
-      - name: Publish rebuilt Android APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          apk=$(find android-release -type f -name '*.apk')
-          test "$(printf '%s\n' "$apk" | wc -l)" = 1
-          cp "$apk" RECOIL-X-android.apk
-          sha256sum RECOIL-X-android.apk > SHA256SUMS.txt
-          tag=b1-webview-hotfix-203
-          if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
-            echo "Version 2.0.3 already published; not replacing immutable installer."
-          else
-            gh release create "$tag" --repo "$GH_REPO" --target "$GITHUB_SHA" --title "RECOIL X B.1 Android WebView hotfix 2.0.3" --notes "Debug-signed Android APK. Includes WebView compatibility checks, renderer recovery and UTF-8 configuration. Existing installations signed by a different debug key may require reinstalling." --latest=false RECOIL-X-android.apk SHA256SUMS.txt
-          fi
