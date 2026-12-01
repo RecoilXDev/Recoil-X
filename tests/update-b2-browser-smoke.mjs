@@ -17,7 +17,11 @@ async function player(account) {
   const page=await context.newPage();page.setDefaultTimeout(30000);page.setDefaultNavigationTimeout(60000);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(({token,origin,legacyAudio})=>{
-    if(legacyAudio)window.AudioWorkletNode=undefined;
+    // Some WebViews expose AudioWorklet but never settle addModule. Exercise
+    // the real ScriptProcessor fallback, including cancellation during setup.
+    if(legacyAudio)Object.defineProperty(AudioContext.prototype,'audioWorklet',{
+      get:()=>({addModule:()=>new Promise(()=>{})})
+    });
     sessionStorage.setItem('recoil-z1-session',JSON.stringify({root:origin,token}));
     const probe=window.audioProbe={requests:0,tracks:[],buffers:0,peak:0,gains:[],hold:false};
     const media=navigator.mediaDevices;

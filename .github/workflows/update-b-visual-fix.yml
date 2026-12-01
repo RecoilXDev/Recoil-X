@@ -23,5 +23,27 @@ jobs:
         run: node --test --test-timeout=60000 tests/*.test.mjs tests/*.test.cjs
       - run: npm install --prefix "$RUNNER_TEMP/rx-browser" --no-audit --no-fund --ignore-scripts playwright-core@1.55.0
       - run: RX_PLAYWRIGHT_MODULE="$RUNNER_TEMP/rx-browser/node_modules/playwright-core" CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/update-b-browser-smoke.mjs
-      - name: Verify two-browser private voice with synthetic microphones
-        run: RX_PLAYWRIGHT_MODULE="$RUNNER_TEMP/rx-browser/node_modules/playwright-core" CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/update-b2-browser-smoke.mjs
+  private-voice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm install --prefix server --ignore-scripts --no-audit --no-fund
+      - run: npm install --prefix "$RUNNER_TEMP/rx-browser" --no-audit --no-fund --ignore-scripts playwright-core@1.55.0
+      - name: Verify two-browser capture and playback on a virtual audio device
+        env:
+          RX_PLAYWRIGHT_MODULE: ${{ runner.temp }}/rx-browser/node_modules/playwright-core
+        run: |
+          if ! command -v pactl || ! command -v pulseaudio; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
+          fi
+          export XDG_RUNTIME_DIR
+          XDG_RUNTIME_DIR=$(mktemp -d)
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=rx_voice rate=48000
+          pactl set-default-sink rx_voice
+          CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/update-b2-browser-smoke.mjs

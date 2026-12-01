@@ -152,11 +152,19 @@
     if (current(s) && s.ready && s.transmitting && epoch === s.epoch &&
         s.ws.readyState === WebSocket.OPEN && s.ws.bufferedAmount < 6400) s.ws.send(frame);
   }
+  async function audioDeadline(promise, ms) {
+    let timer;
+    try {
+      return await Promise.race([promise, new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Error(text(4))), ms);
+      })]);
+    } finally { clearTimeout(timer); }
+  }
   async function setupCapture(s) {
     const ctx = s.ctx;
     if (ctx.audioWorklet && window.AudioWorkletNode) {
       try {
-        await ctx.audioWorklet.addModule(moduleUrl);
+        await audioDeadline(ctx.audioWorklet.addModule(moduleUrl), 2500);
         if (!current(s)) return;
         s.processor = new AudioWorkletNode(ctx,'rx-voice-capture');
         s.processor.port.onmessage = ({data}) => sendFrame(s,data.buffer,data.epoch);
@@ -165,7 +173,7 @@
     }
     if (!current(s)) return;
     if (!s.processor) {
-      const {createVoiceEncoder} = await import(moduleUrl);
+      const {createVoiceEncoder} = await audioDeadline(import(moduleUrl), 5000);
       if (!current(s)) return;
       s.encoder = createVoiceEncoder(ctx.sampleRate, frame => sendFrame(s,frame,s.epoch));
       s.processor = ctx.createScriptProcessor(2048,1,1);
@@ -183,7 +191,7 @@
     try {
       if (!s.token || !supported() || document.hidden) throw Error(text(4));
       s.ctx = new (window.AudioContext || window.webkitAudioContext)();
-      await s.ctx.resume();
+      await audioDeadline(s.ctx.resume(), 5000);
       if (!current(s)) return;
       await connect(s, channel);
       if (!current(s)) return;
