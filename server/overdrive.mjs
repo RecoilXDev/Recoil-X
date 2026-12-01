@@ -525,6 +525,16 @@ export function createOverdrive({client, send, store, fail, allowed, leaveLegacy
   const timer=setInterval(tick,50);
   timer.unref();
   const roomInfo=id=>{const room=roomFor(id);return room?{code:room.code,matchId:room.match?.id??null,host:room.host,phase:room.phase,mode:room.mode,size:room.size}:null;};
-  function voiceGroup(id,channel){const room=roomFor(id),member=room?.members.get(id);if(!room||!member||member.spectator||member.away||room.ranked||!room.secret||room.squad||room.tournament||room.mode!=='arena')return null;if(channel==='duel'&&room.size===1)return 'duel:'+room.code;if(channel==='team'&&room.size===5)return 'team:'+room.code+':'+member.team;return null;}
+  function voiceGroup(id, channel, friendPresent) {
+    const room = roomFor(id), member = room?.members.get(id);
+    if (!member || member.spectator || member.away || room.ranked || !room.secret ||
+        room.squad || room.tournament || room.mode !== 'arena') return null;
+    if (!(channel === 'duel' && room.size === 1 || channel === 'team' && room.size === 5)) return null;
+    for (const other of room.members.values()) {
+      if (other.id === id || other.spectator || other.away || channel === 'team' && other.team !== member.team) continue;
+      if (friendPresent(other.id)) return channel + ':' + room.code + (channel === 'team' ? ':' + member.team : '');
+    }
+    return null;
+  }
   return {packet,attach,disconnect,drop,browse,statistics,roomInfo,voiceGroup,refreshTitle,inRoom:id=>!!roomFor(id),close:()=>clearInterval(timer)};
 }

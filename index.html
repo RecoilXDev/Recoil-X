@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="rx-build" content="B1-CANDIDATE-1" />
+<meta name="rx-voice-revision" content="B2-2.0.4" />
 <meta name="rx-ui-revision" content="B1-UI-1" />
 <meta name="rx-release" content="B.1 — Coastal Paradise" />
 <meta name="rx-update" content="A-NEW-DAWN-PREVIEW-1" />
@@ -9142,6 +9143,14 @@ function z1ServerRoot(value){
   return root.origin;
 }
 
+// Private voice uses the same signed-in game server as the live multiplayer socket.
+const b2OnPages = location.origin === 'https://recoilxdev.github.io';
+const b2Origin = b2OnPages ? 'https://recoil-x.alwaysdata.net' : location.origin;
+window.RXB2Session = {
+  origin:b2Origin,
+  token:()=>z1Account && z1ServerRoot(z1ApiRoot) === b2Origin ? z1Token : ''
+};
+
 async function z1Fetch(path,body,authenticated=true){
   const root=z1ServerRoot(z1ApiRoot), controller=new AbortController();
   const stop=setTimeout(()=>controller.abort(),9000);
@@ -9235,6 +9244,7 @@ async function z1SignIn(event){
 }
 
 async function z1SignOut(){
+  window.RXB2Voice?.stop();
   try{await z1Fetch('/logout',{});}catch{}
   z1ClearAccount();
   z1Say('Signed out.');
@@ -9252,6 +9262,7 @@ function z1ClearAccount(){
 }
 
 function z1Send(packet){
+  if(packet.type==='z2:leave'||packet.type==='leave')window.RXB2Voice?.stop();
   if(!z1SocketReady||z1Socket?.readyState!==1)return false;
   let queueLimit=220000;
   if(packet.type==='z2:input')queueLimit=512;
@@ -9269,7 +9280,7 @@ function z1ConnectLive(){
   if(!z1Token||!z1Account)return;
   const root=new URL(z1ServerRoot(z1ApiRoot));
   root.protocol=root.protocol==='https:'?'wss:':'ws:';root.pathname='/rx-live';
-  if(z1Socket){const old=z1Socket;z1Socket=null;old.close();}
+  if(z1Socket){window.RXB2Voice?.stop();const old=z1Socket;z1Socket=null;old.close();}
   let socket;
   try{socket=new WebSocket(root.href);}catch{z1Say('Live connection could not start.',true);return;}
   z1Socket=socket;z1SocketReady=false;
@@ -9283,7 +9294,7 @@ function z1ConnectLive(){
   });
   socket.addEventListener('close',()=>{
     if(z1Socket!==socket)return;
-    z1Socket=null;z1SocketReady=false;z1DropRoom();
+    window.RXB2Voice?.stop();z1Socket=null;z1SocketReady=false;z1DropRoom();
     z1RenderFriends();
     if(z1Account){clearTimeout(z1SocketRetry);z1SocketRetry=setTimeout(z1ConnectLive,2500);}
   });
@@ -9399,6 +9410,7 @@ function z1RenderFriends(){
       if(record.status==='incoming')actions.append(crownButton('Accept',()=>z1FriendAction(record.name,'accept'),'primary'));
       actions.append(crownButton(record.status==='incoming'?'Decline':'Cancel',()=>z1FriendAction(record.name,'remove')));
     }
+    if(window.RXSafePlay)actions.append(window.RXSafePlay.playerButton(record.name));
     row.append(actions);list.append(row);
   }
 }
@@ -10240,7 +10252,10 @@ function z2Table(parent,head,rows){
   thead.append(heading);
   for(const row of rows){
     const tr=document.createElement('tr');
-    for(const cell of row)z2Text('td',String(cell??'—'),tr);
+    for(const cell of row){
+      if(cell?.nodeType===1)z2Text('td','',tr).append(cell);
+      else z2Text('td',String(cell??'—'),tr);
+    }
     tbody.append(tr);
   }
   table.append(thead,tbody);parent.append(table);
@@ -10306,7 +10321,8 @@ function z2RenderLobby(){
       catch{z2Say('Invite code '+room.code);}
     }));
   }
-  const list=room.members.map(p=>[z2LobbyName(p),p.spectator?'Spectator':['raid','titanraid','alieninvasion','worldboss'].includes(room.mode)?'Raid party':z2Name(p.team,isTournament),
+  const list=room.members.map(p=>[p.id!==z1Account?.id&&window.RXSafePlay?
+    window.RXSafePlay.playerButton(p.name,z2LobbyName(p)):z2LobbyName(p),p.spectator?'Spectator':['raid','titanraid','alieninvasion','worldboss'].includes(room.mode)?'Raid party':z2Name(p.team,isTournament),
     p.away?'Reconnecting':p.id===room.host?'Host':'Ready',
     room.mode==='chess'?p.draft:room.votes.includes(p.id)?'Voted rematch':'']);
   z2Table(root,['Player','Team','Status',room.mode==='chess'?'Draft':'Vote'],list);
@@ -13517,5 +13533,15 @@ runCrownGame();
 <script src="server/recoil-city-view.js" defer></script>
 <script src="server/recoil-city-radio.js" defer></script>
 <script src="server/recoil-city.js" defer></script>
+<script>
+if (location.origin === 'https://recoilxdev.github.io') {
+  for (const file of ['b2-voice','b2-safe-play']) {
+    const script = document.createElement('script');
+    script.async = false;
+    script.src = './server/' + file + '.js';
+    document.head.append(script);
+  }
+}
+</script>
 </body>
 </html>

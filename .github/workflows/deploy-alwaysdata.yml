@@ -234,7 +234,7 @@ jobs:
           node -e "if (require('/tmp/recoil-z5-health.json').release !== 'update-b-preview') process.exit(1)"
           curl --fail --silent --show-error --output /tmp/live-season-schedule.json https://recoil-x.alwaysdata.net/rx-api/a/season/schedule
           node -e "const s=require('/tmp/live-season-schedule.json'); if(s.start!==Date.parse('2026-11-25T00:00:00+04:00') || !Number.isFinite(s.now) || !['upcoming','active','ended'].includes(s.state)) process.exit(1)"
-          for asset in a-control-center.js a-curator.js b2-safe-play.js b2-voice.js; do
+          for asset in a-control-center.js a-curator.js b2-safe-play.js b2-voice.js b2-voice-pcm.js; do
             curl --fail --silent --show-error --output "/tmp/live-$asset" "https://recoil-x.alwaysdata.net/$asset?build=$GITHUB_SHA"
             cmp "server/$asset" "/tmp/live-$asset"
           done
@@ -252,3 +252,20 @@ jobs:
           curl --fail --silent --show-error --location --output /tmp/recoil-z5-priority-guide.js https://recoil-x.alwaysdata.net/z5-player-guide.js
           grep -Fq 'Copy game invitation' /tmp/recoil-z5-priority-guide.js
           echo "Current release UI, active offline weapon heat, role-gated Admin and current service worker verified live."
+
+      - name: Verify the production TLS voice upgrade
+        working-directory: server
+        run: |
+          node --input-type=module <<'JS'
+          import WebSocket from 'faye-websocket';
+          import {once} from 'node:events';
+          const origin = 'https://recoil-x.alwaysdata.net';
+          for (const clientOrigin of [origin,'https://recoilxdev.github.io']) {
+            const socket = new WebSocket.Client('wss://recoil-x.alwaysdata.net/rx-voice',null,{headers:{Origin:clientOrigin}});
+            await once(socket,'open',{signal:AbortSignal.timeout(10000)});
+            const closed = once(socket,'close',{signal:AbortSignal.timeout(10000)});
+            socket.close();
+            await closed;
+          }
+          console.log('Verified WSS upgrade for the hosted game and GitHub Pages.');
+          JS

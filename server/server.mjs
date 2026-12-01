@@ -17,7 +17,7 @@ import { createZ5Operations } from './z5-operations.mjs';
 import { startZ5Backups } from './z5-backups.mjs';
 import { createZ5Expansion } from './z5-expansion.mjs';
 import {createSafePlay} from './b2-safe-play.mjs';
-import {createVoiceRelay} from './b2-voice.mjs';
+import {createVoiceRelay, VOICE_CHANNELS, voiceTransportAllowed} from './b2-voice.mjs';
 import {createAccountSessions,createDeliveryPolicy} from './a-foundation.mjs';
 import {createServerShield} from './a-server-shield.mjs';
 import {createCitySessions} from './a1-city-sessions.mjs';
@@ -193,7 +193,7 @@ export function createRecoilServer(options = {}) {
   let expansion;
   let lastExpiry = 0;
   const overdriveData = overdriveStore(db,fail);
-  const safePlay=createSafePlay(db,{fail});
+  const safePlay=createSafePlay(db,{fail,hashSecret:(pin,salt)=>shield.hashJob(()=>passwordHash(pin,salt))});
   const missions = missionStore(db,fail);
   const adminPatch = createAdminPatch(db,fail,()=>clients.size);
   const z5 = createZ5Core(db);
@@ -263,10 +263,40 @@ export function createRecoilServer(options = {}) {
   const isFriend = (a,b) => !safePlay.blocked(a,b)&&!!findFriend.get(...roomPair(a,b))?.accepted;
   // All signed-in accounts may opt into private friend voice; server-wide emergency off switch.
   const voiceEnabled=options.voiceEnabled??(process.env.RX_VOICE_ENABLED!=='0');
-  const voiceEligible=u=>voiceEnabled&&clients.get(u.id)?.tokenHash===u.token_hash&&!overdriveData.muted(u.id,sqlTime());
-  function voiceGroup(id,channel){if(!clients.has(id))return null;if(channel==='party'){const p=expansion.partyFor(id);return p&&p.members.length>1?'party:'+p.id:null;}return overdrive.voiceGroup(id,channel);}
-  const voice=createVoiceRelay({authenticate,eligible:voiceEligible,group:voiceGroup,canHear:(a,b)=>isFriend(a,b)&&!safePlay.muted(b,a),WebSocket,originOk,allowed});
-  function safetyView(u){return {...safePlay.view(u),voice:{available:voiceEligible(u),channels:['party','duel','team'],reason:voiceEligible(u)?'Join a private channel with accepted friends; each participant must enable voice.':'Voice requires an active game connection and must not be disabled by the server or moderation.'}};}
+  const voiceEligible = user => voiceEnabled && safePlay.enabled && clients.get(user.id)?.tokenHash === user.token_hash &&
+    !safePlay.locked(user.id) && !overdriveData.muted(user.id,sqlTime());
+  function voiceGroup(id, channel) {
+    const client = clients.get(id);
+    if (!client) return null;
+    const friendPresent = other => clients.has(other) && isFriend(id, other);
+    if (channel !== 'party') return overdrive.voiceGroup(id, channel, friendPresent);
+    // Switching to an arena requires a new opt-in to the relevant duel or team.
+    if (overdrive.inRoom(id)) return null;
+    if (client.room != null) {
+      const room = rooms.get(client.room);
+      if (!room?.members.has(id)) return null;
+      for (const other of room.members)
+        if (other !== id && friendPresent(other)) return 'friends-room:' + room.host;
+      return null;
+    }
+    const party = expansion.partyFor(id);
+    const shared = party?.members.some(member => {
+      const other = Number(member);
+      return other !== id && clients.get(other)?.room === client.room && !overdrive.inRoom(other) && friendPresent(other);
+    });
+    return shared ? 'party:' + party.id : null;
+  }
+  const trustedVoiceProxies = new Set(['127.0.0.1','::1','::ffff:127.0.0.1',
+    ...(process.env.RX_VOICE_TLS_PROXIES || '').split(',').map(ip=>ip.trim()).filter(Boolean)]);
+  const voice = createVoiceRelay({authenticate,eligible:voiceEligible,group:voiceGroup,
+    canHear:(a,b)=>isFriend(a,b)&&!safePlay.muted(b,a),WebSocket,
+    originOk:req=>voiceTransportAllowed(req,trustedVoiceProxies,origins),allowed,maxConnections:options.shield?.maxPlayers ?? 40});
+  function safetyView(user) {
+    const available = voiceEligible(user);
+    return {...safePlay.view(user),accountId:user.id,voice:{available, locked:safePlay.locked(user.id),
+      channels:available ? [...VOICE_CHANNELS].filter(channel=>voiceGroup(user.id,channel)) : [],
+      ...(user.admin ? {serverEnabled:safePlay.enabled, operatorEnabled:voiceEnabled} : {})}};
+  }
   function contact(user, name) {
     const row = byName.get(canonical(name));
     if (!row || row.id === user.id || overdriveData.banned(row.id,sqlTime())) throw fail(404, 'Player is unavailable.');
@@ -310,6 +340,7 @@ export function createRecoilServer(options = {}) {
 
   function cutConnection(client, message) {
     if (!client) return;
+    if (clients.get(client.id) === client) voice.disconnect(client.id);
     leave(client, message);
     overdrive.disconnect(client);
     send(client, { type:'account-closed', message });
@@ -394,6 +425,7 @@ export function createRecoilServer(options = {}) {
         st('INSERT INTO friends(lo,hi,requester) VALUES(?,?,?)').run(lo,hi,user.id);
       }
     } else throw fail(400,'Choose a friend action.');
+    if (body.action === 'remove') voice.revalidate();
     refresh(user.id);refresh(target.id);
     return { ok:true };
   }
@@ -401,6 +433,7 @@ export function createRecoilServer(options = {}) {
   function moderate(user, body) {
     const now=sqlTime();
     const result=overdriveData.moderation(user,body,now);
+    if (result.action === 'mute') voice.disconnect(result.id);
     if (['tempban','ban'].includes(result.action)){st('DELETE FROM sessions WHERE account=?').run(result.id);shield.leaveQueue({id:result.id});curatorRooms.leave({id:result.id});}
     if (['kick','tempban','ban'].includes(result.action)) {
       const message=result.action==='kick'?'An administrator removed you from the server.':'This account is banned.';
@@ -549,7 +582,12 @@ export function createRecoilServer(options = {}) {
       if (path.startsWith('/z5/')) {
         if (!allowed('z5:'+user.id,35,60000)) throw fail(429,'Too many Z.5 actions. Try again soon.');
         if(path==='/z5/party'&&shield.status(clients.size).maintenance&&!user.admin)throw fail(503,'Party changes are paused for maintenance.');
-        if (['/z5/party','/z5/spectate','/z5/recovery/create'].includes(path))return expansion.post(user,path,body);
+        if (path === '/z5/party') {
+          const result = await expansion.post(user,path,body);
+          voice.revalidate();
+          return result;
+        }
+        if (['/z5/spectate','/z5/recovery/create'].includes(path))return expansion.post(user,path,body);
         if (path === '/z5/checkin') {const claim=z5.checkin(user);economy.onDailyCheckin(user,claim);challenges.onCheckin(user,claim);return claim;}
         if (path === '/z5/challenges/claim') return challenges.claimDaily(user,body);
         if (path === '/z5/story/claim') return challenges.claimStory(user,body);
@@ -574,13 +612,25 @@ export function createRecoilServer(options = {}) {
         if(!allowed('mission-save:'+user.id,160,60000))throw fail(429,'Mission saves are busy. Retry shortly.');
         return missions.write(user.id,body);
       }
+      if (path === '/b2/admin/voice') {
+        safePlay.setEnabled(user, body.enabled);
+        voice.revalidate();
+        shield.note(body.enabled ? 'voice-enabled' : 'voice-disabled', user.id);
+        return safetyView(user);
+      }
+      if (path === '/b2/voice-lock') {
+        if (!allowed('b2-lock:'+user.id,5,60000)) throw fail(429,'Wait a minute before retrying your voice PIN.');
+        await safePlay.changeLock(user,body.action,body.pin);
+        voice.revalidate();
+        return safetyView(user);
+      }
       if(path==='/b2/safety'){
         if(!allowed('b2-safety:'+user.id,30,60000))throw fail(429,'Retry shortly.');
-        const target=byName.get(canonical(body.name));const result=safePlay.change(user,target,body.action);
+        const target=byName.get(canonical(body.name));safePlay.change(user,target,body.action);
         if(body.action==='block'){
           const [lo,hi]=roomPair(user.id,target.id);st('DELETE FROM friends WHERE lo=? AND hi=?').run(lo,hi);
           const a=clients.get(user.id),b=clients.get(target.id);if(a?.room&&a.room===b?.room)leave(a,'Player blocked.');
-          expansion.onBlock?.(user.id,target.id);refresh(user.id);refresh(target.id);
+          expansion.onBlock?.(user.id,target.id);voice.revalidate();refresh(user.id);refresh(target.id);
         }return safetyView(user);
       }
       if (path === '/friends') return doFriend(user,body);
@@ -624,6 +674,7 @@ export function createRecoilServer(options = {}) {
 
   const server = createServer(async (req,res)=>{
     res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader('Permissions-Policy','microphone=(self), camera=()');
     const path = new URL(req.url,'http://localhost').pathname;
     if(radioFiles.has(path)){
       try{serveRecording(req,res,path);}catch{res.writeHead(404).end();}return;
@@ -638,7 +689,7 @@ export function createRecoilServer(options = {}) {
       }catch{res.writeHead(404).end();}
       return;
     }
-    if(path==='/b2-safe-play.js'||path==='/b2-voice.js'){
+    if(path==='/b2-safe-play.js'||path==='/b2-voice.js'||path==='/b2-voice-pcm.js'){
       if(req.method!=='GET'&&req.method!=='HEAD'){res.writeHead(405).end();return;}
       try{const js=readFileSync(new URL('.'+path,import.meta.url));res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-cache'});res.end(req.method==='HEAD'?undefined:js);}catch{res.writeHead(404).end();}return;
     }
@@ -743,9 +794,11 @@ export function createRecoilServer(options = {}) {
       send(c,{type:'z5:quality-pong',seq:data.seq,serverAt:sqlTime()});return;
     }
     if (typeof data.type==='string'&&data.type.startsWith('z2:')) {
-      overdrive.packet(c,current,data);return;
+      overdrive.packet(c,current,data);
+      if (['z2:join','z2:create','z2:leave','z2:team','z2:pickteam','z2:remove'].includes(data.type)) voice.revalidate();
+      return;
     }
-    if (data.type === 'leave') {leave(c);return;}
+    if (data.type === 'leave') {leave(c);voice.revalidate();return;}
     if (data.type === 'host') {
       if (overdrive.inRoom(c.id)) throw fail(409,'Leave Overdrive before hosting a Friends match.');
       if (!current.joins) throw fail(403,'Friend joins are turned off.');
@@ -758,6 +811,7 @@ export function createRecoilServer(options = {}) {
       }
       const room=rooms.get(c.id);
       room.label=label;
+      voice.revalidate();
       send(c,{type:'host-ready'});
       for (const row of roster.all(c.id,c.id,c.id)) if (row.accepted) refresh(row.id);
       return;
@@ -771,6 +825,7 @@ export function createRecoilServer(options = {}) {
       if([...room.members].some(id=>safePlay.blocked(c.id,id)))throw fail(409,'That friend’s match is unavailable.');
       leave(c);
       room.members.add(c.id);c.room=target.id;
+      voice.revalidate();
       send(c,{type:'joined',host:target.id,name:target.name,label:room.label});
       send(clients.get(target.id),{type:'member-joined',user:c.id,name:current.name});
       return;
@@ -844,6 +899,7 @@ export function createRecoilServer(options = {}) {
     ws.on('close',()=>{
       releasePending();clearTimeout(timeout);
       if (connected&&clients.get(connected.id)===connected) {
+        voice.disconnect(connected.id);
         leave(connected,'Your friend disconnected.');clients.delete(connected.id);
         overdrive.disconnect(connected);
       }

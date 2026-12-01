@@ -1,7 +1,7 @@
 [Setup]
 AppId=RecoilX.Live
 AppName=RECOIL X
-AppVersion=2.0.1
+AppVersion=2.0.4
 SetupIconFile=RecoilX.ico
 DefaultDirName={localappdata}\Programs\RecoilX
 DefaultGroupName=RECOIL X

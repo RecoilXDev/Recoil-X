@@ -63,7 +63,7 @@ overlay.addEventListener('click',async e=>{
  if(btn.dataset.tab){await show(btn.dataset.tab);return;}
  const action=btn.dataset.do;if(!action)return;
  try{
- if(['create','leave','accept','decline'].includes(action)){await api('z5/party',{action});await show('party');status('Party updated.');}
+ if(['create','leave','accept','decline'].includes(action)){if(action==='leave')window.RXB2Voice?.stop();await api('z5/party',{action});await show('party');status('Party updated.');}
  else if(action==='invite'){const name=$('rx5-exp-friend')?.value?.trim();if(!name)throw Error('Enter a friend name.');await api('z5/party',{action:'invite',name});status('Invitation sent · expires in 60 seconds.');inviteTimer=setTimeout(()=>{if(tab==='party'&&overlay.classList.contains('open'))status('Invitation expired unless accepted.');inviteTimer=null;},60000);}
  else if(action==='party-queue'){const d=await api('z5/party',{action:'queue'});status('Ranked squad created: '+d.code+'. Ready up through Multiplayer.');}
  else if(['enable','disable'].includes(action)){const d=await api('z5/spectate',{action});await show('broadcast');status(action==='enable'?'Broadcast enabled: '+d.code:'Broadcast disabled.');}
