@@ -42,7 +42,9 @@ const root=document.createElement('section');root.id='rx-a';root.hidden=true;
 root.setAttribute('aria-labelledby','rx-a-title');
 root.innerHTML='<div id="rx-a-panel"><div class="head"><h2 id="rx-a-title" tabindex="-1"></h2><button type="button" id="rx-a-close">Close</button></div><p id="rx-a-status" role="status" aria-live="polite"></p><div id="rx-a-body"></div></div>';
 let generation=0,launcher=null,controller=null,seasonSchedule=null;
-const token=()=>sessionStorage.getItem('rx5-token');
+const onPages=window.location?.origin==='https://recoilxdev.github.io';
+const apiRoot=onPages?'https://recoil-x.alwaysdata.net':'';
+const token=()=>window.RXB2Session?.token?.()||(onPages?'':sessionStorage.getItem('rx5-token'));
 const body=()=>root.querySelector('#rx-a-body'),status=(t,bad=false)=>{const n=root.querySelector('#rx-a-status');n.textContent=t;n.style.color=bad?'#ffada3':'#ffd18b';};
 const visibility=typeof MutationObserver==='function'?new MutationObserver(()=>{
  const hidden=launcher?.closest('.hide,.hidden,[hidden],details:not([open])');
@@ -52,7 +54,7 @@ const visibility=typeof MutationObserver==='function'?new MutationObserver(()=>{
 function invalidate(){generation++;controller?.abort();controller=null;return generation;}
 async function api(path,payload,signal){
  const t=token();if(!t)throw Error('Sign in through Friends or Career & Clans to use this feature.');
- const res=await fetch('/rx-api/'+path,{method:payload===undefined?'GET':'POST',headers:{Authorization:'Bearer '+t,...(payload===undefined?{}:{'Content-Type':'application/json'})},body:payload===undefined?undefined:JSON.stringify(payload),cache:'no-store',signal});
+ const res=await fetch(apiRoot+'/rx-api/'+path,{method:payload===undefined?'GET':'POST',headers:{Authorization:'Bearer '+t,...(payload===undefined?{}:{'Content-Type':'application/json'})},body:payload===undefined?undefined:JSON.stringify(payload),cache:'no-store',signal});
  const data=await res.json();if(!res.ok)throw Error(data.error||'Request failed.');return data;
 }
 const metric=(name,value)=>'<div class="metric"><span class="muted">'+esc(name)+'</span><strong>'+esc(value)+'</strong></div>';
@@ -81,8 +83,10 @@ async function show(tab){
  body().textContent='Loading…';
  try{
  if(tab==='seasonhome'){
+  if(!seasonSchedule){await refreshHomeSchedule?.();if(!alive(id))return;}
   const season=seasonSchedule;
-  if(!season||season.state==='upcoming'){body().textContent='Season 1 has not opened yet.';return;}
+  if(!season){body().textContent='Season schedule unavailable. Close and reopen Season 1 to retry.';return;}
+  if(season.state==='upcoming'||season.now<season.start){body().textContent='Season 1 has not opened yet.';return;}
   const date=ms=>new Intl.DateTimeFormat('en-GB',{dateStyle:'long',timeZone:'Asia/Muscat'}).format(new Date(ms));
   body().innerHTML='<div class="card"><h3>SEASON 1 · NEW DAWN</h3><p>'+esc(season.state.toUpperCase())+' · '+esc(date(season.start))+' – '+esc(date(season.end-1))+' (Oman time)</p><p>Play verified multiplayer matches to earn seasonal XP, unlock free cosmetics and compete in the championship.</p></div>';
   if(!token()){body().insertAdjacentHTML('beforeend','<div class="card"><p>Sign in through Friends or Career &amp; Clans to view your rewards and standings.</p></div>');return;}
@@ -190,18 +194,27 @@ if(coastalCurator){
  coastalCurator.setAttribute('aria-expanded','false');
  coastalCurator.onclick=()=>open('curator',coastalCurator);
 }
+let refreshHomeSchedule;
 const seasonHost=document.querySelector('#z1Home .z1-home-shortcuts')||document.querySelector('#z1Home');
 if(seasonHost){
  const pair=document.createElement('div');pair.id='rx-a-home-pair';pair.className='season-pending';seasonHost.append(pair);
  const curator=document.createElement('button');curator.type='button';curator.id='rx-a-curator-tab';curator.className='secondary';curator.textContent='Curator Mode';curator.setAttribute('aria-expanded','false');curator.onclick=()=>open('curator',curator);
  const button=document.createElement('button');button.type='button';button.id='rx-a-season-tab';button.className='secondary';button.hidden=true;button.textContent='Season 1 — New Dawn';button.setAttribute('aria-expanded','false');button.onclick=()=>open('seasonhome',button);pair.append(button,curator);
- let pending=false;
- async function refreshSeasonTab(){
-  if(pending)return;pending=true;
+ let pending;
+ function refreshSeasonTab(){
+  if(!pending)pending=loadSchedule().finally(()=>{pending=null;});
+  return pending;
+ }
+ async function loadSchedule(){
   const c=new AbortController(),timeout=setTimeout(()=>c.abort(),8000);
-  try{const r=await fetch('/rx-api/a/season/schedule',{cache:'no-store',signal:c.signal});if(!r.ok)return;const d=await r.json();if(!Number.isFinite(d.start)||!Number.isFinite(d.end)||!Number.isFinite(d.now)||!['upcoming','active','ended'].includes(d.state))return;
+  try{const r=await fetch(apiRoot+'/rx-api/a/season/schedule',{cache:'no-store',signal:c.signal});if(!r.ok)return;const d=await r.json();if(!Number.isFinite(d.start)||!Number.isFinite(d.end)||!Number.isFinite(d.now)||!['upcoming','active','ended'].includes(d.state))return;
    seasonSchedule=d;button.hidden=d.state==='upcoming'||d.now<d.start;pair.classList.toggle('season-pending',button.hidden);
-  }catch{}finally{clearTimeout(timeout);pending=false;}
+  }catch{}finally{clearTimeout(timeout);}
+ }
+ refreshHomeSchedule=refreshSeasonTab;
+ for(const coastalSeason of document.querySelectorAll('#bLobby [data-b-action="season"]')){
+  coastalSeason.setAttribute('aria-expanded','false');
+  coastalSeason.onclick=()=>open('seasonhome',coastalSeason);
  }
  void refreshSeasonTab();setInterval(refreshSeasonTab,60000);
 }
